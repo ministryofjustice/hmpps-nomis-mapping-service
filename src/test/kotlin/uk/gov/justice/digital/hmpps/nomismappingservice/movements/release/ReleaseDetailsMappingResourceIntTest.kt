@@ -1,5 +1,10 @@
 package uk.gov.justice.digital.hmpps.nomismappingservice.movements.release
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
@@ -8,9 +13,11 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.core.ParameterizedTypeReference
+import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.test.web.reactive.server.WebTestClient
 import org.springframework.test.web.reactive.server.expectBody
+import org.springframework.test.web.reactive.server.returnResult
 import uk.gov.justice.digital.hmpps.nomismappingservice.helper.TestDuplicateErrorResponse
 import uk.gov.justice.digital.hmpps.nomismappingservice.integration.IntegrationTestBase
 import uk.gov.justice.digital.hmpps.nomismappingservice.integration.isDuplicateMapping
@@ -153,6 +160,31 @@ class ReleaseDetailsMappingResourceIntTest(
         assertThat(repository.findById(nomisBookingId)).isEqualTo(saved)
         assertThat(repository.findById(nomisBookingId)!!.whenUpdated).isNull()
         assertThat(repository.count()).isEqualTo(1)
+      }
+    }
+
+    @Nested
+    inner class ConcurrentRequests {
+      private val concurrentRequests = 16
+      private val rounds = 5
+
+      @Test
+      fun `should accept identical concurrent requests for an unmapped booking`() = runBlocking<Unit> {
+        repeat(rounds) { round ->
+          val nomisBookingId = 20000L + round
+          val request = ReleaseDetailsMappingDto(nomisBookingId, UUID.randomUUID(), NOMIS_CREATED)
+
+          val statuses = concurrently { webTestClient.upsertReleaseDetailsMapping(request).returnResult<Any>().status }
+
+          assertThat(statuses).allMatch { it == HttpStatus.OK }
+          assertThat(repository.findById(nomisBookingId)!!.toMappingDto()).isEqualTo(request)
+          assertThat(repository.findById(nomisBookingId)!!.whenUpdated).isNull()
+        }
+        assertThat(repository.count()).isEqualTo(rounds.toLong())
+      }
+
+      private suspend fun <T> concurrently(call: () -> T): List<T> = coroutineScope {
+        List(concurrentRequests) { async(Dispatchers.IO) { call() } }.awaitAll()
       }
     }
 
