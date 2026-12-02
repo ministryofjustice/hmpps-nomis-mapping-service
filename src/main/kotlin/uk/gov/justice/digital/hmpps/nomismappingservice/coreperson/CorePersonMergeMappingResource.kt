@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.addresscontact.CorePersonAddressContactMappingsByNomisIdsRequest
-import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.addresscontact.CorePersonAddressContactMergeMappingsDto
 import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.addresscontact.CorePersonAddressContactService
 import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.aliasidentifier.CorePersonAliasIdentifierMappingsByNomisIdsRequest
 import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.aliasidentifier.CorePersonAliasIdentifierService
@@ -26,6 +25,7 @@ import uk.gov.justice.hmpps.kotlin.common.ErrorResponse
 @PreAuthorize("hasRole('NOMIS_MAPPING_API__SYNCHRONISATION__RW')")
 @RequestMapping("/mapping/core-person/merge", produces = [MediaType.APPLICATION_JSON_VALUE])
 class CorePersonMergeMappingResource(
+  private val corePersonMergeService: CorePersonMergeService,
   private val corePersonAddressContactService: CorePersonAddressContactService,
   private val corePersonAliasIdentifierService: CorePersonAliasIdentifierService,
 ) {
@@ -36,10 +36,16 @@ class CorePersonMergeMappingResource(
   @PostMapping
   @Operation(
     summary = "Replaces mappings for a merge",
-    description = """Replaces mappings for a merge with the provided mappings on the to person. The mappings of the from person will be deleted 
+    description = """Replaces address, contact, address usage, alias and identifier mappings for a merge with the provided mappings on the to person.
+      The corresponding mappings of the from person will be deleted.
       Requires ROLE_NOMIS_MAPPING_API__SYNCHRONISATION__RW""",
     responses = [
       ApiResponse(responseCode = "200", description = "Mappings replaced"),
+      ApiResponse(
+        responseCode = "400",
+        description = "Invalid request, e.g. to and from prison numbers are the same or child mappings are not for the to person",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
       ApiResponse(
         responseCode = "401",
         description = "Unauthorized to access this endpoint",
@@ -54,8 +60,8 @@ class CorePersonMergeMappingResource(
   )
   suspend fun merge(
     @RequestBody @Valid
-    mappings: CorePersonAddressContactMergeMappingsDto,
-  ) = corePersonAddressContactService.merge(mappings).also {
+    mappings: CorePersonMergeMappingsDto,
+  ) = corePersonMergeService.merge(mappings).also {
     log.info("Replaced mappings for merged to nomis prisoner number ${mappings.toNomisPrisonNumber} deleted mappings for the merged from nomis prisoner number ${mappings.fromNomisPrisonNumber}")
   }
 
