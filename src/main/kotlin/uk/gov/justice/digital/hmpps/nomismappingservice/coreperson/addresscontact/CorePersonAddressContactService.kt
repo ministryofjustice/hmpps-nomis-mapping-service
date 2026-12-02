@@ -1,6 +1,5 @@
 package uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.addresscontact
 
-import jakarta.validation.ValidationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -13,29 +12,22 @@ class CorePersonAddressContactService(
 ) {
 
   @Transactional
-  suspend fun merge(mappings: CorePersonAddressContactMergeMappingsDto) {
-    validate(mappings)
-    corePersonAddressMappingRepository.deleteAllByNomisPrisonNumber(mappings.fromNomisPrisonNumber)
-    corePersonContactMappingRepository.deleteAllByNomisPrisonNumber(mappings.fromNomisPrisonNumber)
-    corePersonAddressUsageMappingRepository.deleteAllByNomisPrisonNumber(mappings.fromNomisPrisonNumber)
+  suspend fun merge(
+    fromPrisonNumber: String,
+    toPrisonNumber: String,
+    contacts: List<CorePersonContactMappingDto>,
+    addresses: List<CorePersonAddressMappingDto>,
+    addressUsages: List<CorePersonAddressUsageMappingDto>,
+  ) {
+    corePersonAddressMappingRepository.deleteAllByNomisPrisonNumber(fromPrisonNumber)
+    corePersonContactMappingRepository.deleteAllByNomisPrisonNumber(fromPrisonNumber)
+    corePersonAddressUsageMappingRepository.deleteAllByNomisPrisonNumber(fromPrisonNumber)
     replaceAddressesAndContactsMappings(
-      prisonNumber = mappings.toNomisPrisonNumber,
-      contacts = mappings.contacts,
-      addresses = mappings.addresses,
-      addressUsages = mappings.addressUsages,
+      prisonNumber = toPrisonNumber,
+      contacts = contacts,
+      addresses = addresses,
+      addressUsages = addressUsages,
     )
-  }
-
-  private fun validate(mappings: CorePersonAddressContactMergeMappingsDto) {
-    if (mappings.toNomisPrisonNumber == mappings.fromNomisPrisonNumber) {
-      throw ValidationException("to nomis prison number: ${mappings.toNomisPrisonNumber} and from nomis prison number: ${mappings.toNomisPrisonNumber} cannot be the same")
-    }
-    if (mappings.addresses.any { it.nomisPrisonNumber != mappings.toNomisPrisonNumber } ||
-      mappings.contacts.any { it.nomisPrisonNumber != mappings.toNomisPrisonNumber } ||
-      mappings.addressUsages.any { it.nomisPrisonNumber != mappings.toNomisPrisonNumber }
-    ) {
-      throw ValidationException("Child mappings must have the same nomis prison number as the to nomis prison number: ${mappings.toNomisPrisonNumber}")
-    }
   }
 
   @Transactional

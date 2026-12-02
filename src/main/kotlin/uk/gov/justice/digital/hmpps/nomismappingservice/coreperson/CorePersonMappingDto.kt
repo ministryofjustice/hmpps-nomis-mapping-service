@@ -43,6 +43,25 @@ abstract class AbstractCorePersonMappingDto(
 )
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@Schema(description = "Mappings for a Core Person and its associated child entities after it has been merged to.")
+data class CorePersonMergeMappingsDto(
+  @Schema(description = "NOMIS Prison number aka Offender number of the person being merged to")
+  val toNomisPrisonNumber: String,
+  @Schema(description = "NOMIS Prison number aka Offender number of the person being merged from")
+  val fromNomisPrisonNumber: String,
+  @Schema(description = "Core Person address mappings of the person being merged to")
+  val addresses: List<CorePersonAddressMappingDto>,
+  @Schema(description = "Core Person contact mappings of the person being merged to")
+  val contacts: List<CorePersonContactMappingDto>,
+  @Schema(description = "Core Person address usage mappings of the person being merged to")
+  val addressUsages: List<CorePersonAddressUsageMappingDto>,
+  @Schema(description = "Offender alias mappings of the person being merged to")
+  val aliases: List<OffenderAliasMappingDto>,
+  @Schema(description = "Offender identifier mappings of the person being merged to")
+  val identifiers: List<OffenderIdentifierMappingDto>,
+)
+
+@JsonInclude(JsonInclude.Include.NON_NULL)
 @Schema(description = "Request for mappings on nomis ids")
 data class CorePersonMappingsByNomisIdsRequest(
   @Schema(description = "Alias mappings with requested nomis ids")

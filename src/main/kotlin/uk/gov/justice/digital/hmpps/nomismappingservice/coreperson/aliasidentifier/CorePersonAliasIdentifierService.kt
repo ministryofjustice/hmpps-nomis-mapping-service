@@ -38,6 +38,22 @@ class CorePersonAliasIdentifierService(
     identifiers.forEach { offenderIdentifierMappingRepository.save(it.toMapping()) }
   }
 
+  @Transactional
+  suspend fun merge(
+    fromPrisonNumber: String,
+    toPrisonNumber: String,
+    aliases: List<OffenderAliasMappingDto>,
+    identifiers: List<OffenderIdentifierMappingDto>,
+  ) {
+    offenderAliasMappingRepository.deleteAllByNomisPrisonNumber(fromPrisonNumber)
+    offenderIdentifierMappingRepository.deleteAllByNomisPrisonNumber(fromPrisonNumber)
+    replaceAliasesAndIdentifiersMappings(
+      prisonNumber = toPrisonNumber,
+      aliases = aliases,
+      identifiers = identifiers,
+    )
+  }
+
   suspend fun getMappingResultFromNomisIds(mappingRequest: CorePersonAliasIdentifierMappingsByNomisIdsRequest): CorePersonAliasIdentifierMappingsResult {
     val matchingAliases = offenderAliasMappingRepository.findAllByNomisOffenderIdIn(mappingRequest.aliases).map { it.toDto() }
     val requestedIdentifiers = mappingRequest.identifiers

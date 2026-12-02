@@ -15,7 +15,6 @@ import org.springframework.test.web.reactive.server.expectBody
 import org.springframework.web.reactive.function.BodyInserters
 import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.addresscontact.AddressUsageByNomisIdRequest
 import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.addresscontact.ContactByNomisIdRequest
-import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.addresscontact.CorePersonAddressContactMergeMappingsDto
 import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.addresscontact.CorePersonAddressMapping
 import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.addresscontact.CorePersonAddressMappingDto
 import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.addresscontact.CorePersonAddressMappingRepository
@@ -28,8 +27,10 @@ import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.addresscontac
 import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.addresscontact.NomisContactType
 import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.aliasidentifier.IdentifierByNomisIdRequest
 import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.aliasidentifier.OffenderAliasMapping
+import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.aliasidentifier.OffenderAliasMappingDto
 import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.aliasidentifier.OffenderAliasMappingRepository
 import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.aliasidentifier.OffenderIdentifierMapping
+import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.aliasidentifier.OffenderIdentifierMappingDto
 import uk.gov.justice.digital.hmpps.nomismappingservice.coreperson.aliasidentifier.OffenderIdentifierMappingRepository
 import uk.gov.justice.digital.hmpps.nomismappingservice.integration.IntegrationTestBase
 import java.time.LocalDateTime
@@ -59,12 +60,14 @@ class CorePersonMergeMappingResourceIntTest(
 
     @Nested
     inner class Security {
-      val mapping = CorePersonAddressContactMergeMappingsDto(
+      val mapping = CorePersonMergeMappingsDto(
         toNomisPrisonNumber = toNomisPrisonNumber,
         fromNomisPrisonNumber = fromNomisPrisonNumber,
         addresses = emptyList(),
         contacts = emptyList(),
         addressUsages = emptyList(),
+        aliases = emptyList(),
+        identifiers = emptyList(),
       )
 
       @Test
@@ -103,6 +106,27 @@ class CorePersonMergeMappingResourceIntTest(
     @Nested
     inner class Validation {
       @Test
+      fun `returns 400 when aliases and identifiers are omitted`() = runTest {
+        webTestClient.post()
+          .uri("/mapping/core-person/merge")
+          .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+          .contentType(MediaType.APPLICATION_JSON)
+          .bodyValue(
+            """
+            {
+              "toNomisPrisonNumber": "$toNomisPrisonNumber",
+              "fromNomisPrisonNumber": "$fromNomisPrisonNumber",
+              "addresses": [],
+              "contacts": [],
+              "addressUsages": []
+            }
+            """.trimIndent(),
+          )
+          .exchange()
+          .expectStatus().isBadRequest
+      }
+
+      @Test
       fun `returns 400 when from and to prison numbers are the same`() = runTest {
         webTestClient.post()
           .uri("/mapping/core-person/merge")
@@ -110,12 +134,14 @@ class CorePersonMergeMappingResourceIntTest(
           .contentType(MediaType.APPLICATION_JSON)
           .body(
             BodyInserters.fromValue(
-              CorePersonAddressContactMergeMappingsDto(
+              CorePersonMergeMappingsDto(
                 toNomisPrisonNumber = toNomisPrisonNumber,
                 fromNomisPrisonNumber = toNomisPrisonNumber,
                 addresses = emptyList(),
                 contacts = emptyList(),
                 addressUsages = emptyList(),
+                aliases = emptyList(),
+                identifiers = emptyList(),
               ),
             ),
           )
@@ -131,7 +157,7 @@ class CorePersonMergeMappingResourceIntTest(
           .contentType(MediaType.APPLICATION_JSON)
           .body(
             BodyInserters.fromValue(
-              CorePersonAddressContactMergeMappingsDto(
+              CorePersonMergeMappingsDto(
                 toNomisPrisonNumber = toNomisPrisonNumber,
                 fromNomisPrisonNumber = fromNomisPrisonNumber,
                 addresses = listOf(
@@ -146,6 +172,73 @@ class CorePersonMergeMappingResourceIntTest(
                 ),
                 contacts = emptyList(),
                 addressUsages = emptyList(),
+                aliases = emptyList(),
+                identifiers = emptyList(),
+              ),
+            ),
+          )
+          .exchange()
+          .expectStatus().isBadRequest
+      }
+
+      @Test
+      fun `returns 400 when an alias mapping prison number does not match the target prisoner`() = runTest {
+        webTestClient.post()
+          .uri("/mapping/core-person/merge")
+          .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(
+            BodyInserters.fromValue(
+              CorePersonMergeMappingsDto(
+                toNomisPrisonNumber = toNomisPrisonNumber,
+                fromNomisPrisonNumber = fromNomisPrisonNumber,
+                addresses = emptyList(),
+                contacts = emptyList(),
+                addressUsages = emptyList(),
+                aliases = listOf(
+                  OffenderAliasMappingDto(
+                    cprId = "3d4cf77c-63d6-4c2e-9e7c-7ed0a8e56d72",
+                    nomisOffenderId = 10000L,
+                    nomisPrisonNumber = "Z9999ZZ",
+                    label = "2020-01-01T10:00",
+                    mappingType = CorePersonMappingType.NOMIS_CREATED,
+                    whenCreated = LocalDateTime.parse("2020-01-01T10:14"),
+                  ),
+                ),
+                identifiers = emptyList(),
+              ),
+            ),
+          )
+          .exchange()
+          .expectStatus().isBadRequest
+      }
+
+      @Test
+      fun `returns 400 when an identifier mapping prison number does not match the target prisoner`() = runTest {
+        webTestClient.post()
+          .uri("/mapping/core-person/merge")
+          .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(
+            BodyInserters.fromValue(
+              CorePersonMergeMappingsDto(
+                toNomisPrisonNumber = toNomisPrisonNumber,
+                fromNomisPrisonNumber = fromNomisPrisonNumber,
+                addresses = emptyList(),
+                contacts = emptyList(),
+                addressUsages = emptyList(),
+                aliases = emptyList(),
+                identifiers = listOf(
+                  OffenderIdentifierMappingDto(
+                    cprId = "3d4cf77c-63d6-4c2e-9e7c-7ed0a8e56d72",
+                    nomisOffenderId = 10000L,
+                    nomisIdentifierSequence = 1,
+                    nomisPrisonNumber = "Z9999ZZ",
+                    label = "2020-01-01T10:00",
+                    mappingType = CorePersonMappingType.NOMIS_CREATED,
+                    whenCreated = LocalDateTime.parse("2020-01-01T10:14"),
+                  ),
+                ),
               ),
             ),
           )
@@ -156,7 +249,7 @@ class CorePersonMergeMappingResourceIntTest(
 
     @Nested
     inner class HappyPath {
-      val mapping = CorePersonAddressContactMergeMappingsDto(
+      val mapping = CorePersonMergeMappingsDto(
         toNomisPrisonNumber = toNomisPrisonNumber,
         fromNomisPrisonNumber = fromNomisPrisonNumber,
         addresses = listOf(
@@ -200,6 +293,75 @@ class CorePersonMergeMappingResourceIntTest(
             whenCreated = LocalDateTime.parse("2020-01-01T10:14"),
           ),
         ),
+        aliases = listOf(
+          OffenderAliasMappingDto(
+            cprId = "a1b2c3d4-0000-4000-8000-000000000001",
+            nomisOffenderId = 30000L,
+            nomisPrisonNumber = toNomisPrisonNumber,
+            label = "2020-01-01T10:00",
+            mappingType = CorePersonMappingType.NOMIS_CREATED,
+            whenCreated = LocalDateTime.parse("2020-01-01T10:14"),
+          ),
+        ),
+        identifiers = listOf(
+          OffenderIdentifierMappingDto(
+            cprId = "a1b2c3d4-0000-4000-8000-000000000002",
+            nomisOffenderId = 30000L,
+            nomisIdentifierSequence = 1,
+            nomisPrisonNumber = toNomisPrisonNumber,
+            label = "2020-01-01T10:00",
+            mappingType = CorePersonMappingType.NOMIS_CREATED,
+            whenCreated = LocalDateTime.parse("2020-01-01T10:14"),
+          ),
+        ),
+      )
+
+      val existingToPersonAliasMapping = OffenderAliasMapping(
+        cprId = "b1b2c3d4-0000-4000-8000-000000000001",
+        nomisOffenderId = 30001L,
+        nomisPrisonNumber = toNomisPrisonNumber,
+        label = "2019-01-01T10:00",
+        mappingType = CorePersonMappingType.NOMIS_CREATED,
+        whenCreated = LocalDateTime.parse("2019-01-01T10:14"),
+      )
+
+      val existingToPersonIdentifierMapping = OffenderIdentifierMapping(
+        cprId = "b1b2c3d4-0000-4000-8000-000000000002",
+        nomisOffenderId = 30001L,
+        nomisIdentifierSequence = 1,
+        nomisPrisonNumber = toNomisPrisonNumber,
+        label = "2019-01-01T10:00",
+        mappingType = CorePersonMappingType.NOMIS_CREATED,
+        whenCreated = LocalDateTime.parse("2019-01-01T10:14"),
+      )
+
+      // The from person's alias and identifier have been moved to the to person, so will be replaced by the new mappings
+      val existingFromPersonAliasMapping = OffenderAliasMapping(
+        cprId = "c1b2c3d4-0000-4000-8000-000000000001",
+        nomisOffenderId = 30000L,
+        nomisPrisonNumber = fromNomisPrisonNumber,
+        label = "2018-01-01T10:00",
+        mappingType = CorePersonMappingType.NOMIS_CREATED,
+        whenCreated = LocalDateTime.parse("2018-01-01T10:14"),
+      )
+
+      val existingFromPersonIdentifierMapping = OffenderIdentifierMapping(
+        cprId = "c1b2c3d4-0000-4000-8000-000000000002",
+        nomisOffenderId = 30000L,
+        nomisIdentifierSequence = 1,
+        nomisPrisonNumber = fromNomisPrisonNumber,
+        label = "2018-01-01T10:00",
+        mappingType = CorePersonMappingType.NOMIS_CREATED,
+        whenCreated = LocalDateTime.parse("2018-01-01T10:14"),
+      )
+
+      val existingFromPersonOtherAliasMapping = OffenderAliasMapping(
+        cprId = "c1b2c3d4-0000-4000-8000-000000000003",
+        nomisOffenderId = 30002L,
+        nomisPrisonNumber = fromNomisPrisonNumber,
+        label = "2018-01-01T10:00",
+        mappingType = CorePersonMappingType.NOMIS_CREATED,
+        whenCreated = LocalDateTime.parse("2018-01-01T10:14"),
       )
 
       val existingToPersonAddressMapping = CorePersonAddressMapping(
@@ -291,6 +453,12 @@ class CorePersonMergeMappingResourceIntTest(
         corePersonAddressUsageMappingRepository.save(existingFromPersonAddressUsageMapping)
         corePersonContactMappingRepository.save(existingFromPersonEmailAddressMapping)
         corePersonContactMappingRepository.save(existingFromPersonPhoneMapping)
+
+        offenderAliasMappingRepository.save(existingToPersonAliasMapping)
+        offenderIdentifierMappingRepository.save(existingToPersonIdentifierMapping)
+        offenderAliasMappingRepository.save(existingFromPersonAliasMapping)
+        offenderIdentifierMappingRepository.save(existingFromPersonIdentifierMapping)
+        offenderAliasMappingRepository.save(existingFromPersonOtherAliasMapping)
       }
 
       @Test
@@ -397,12 +565,14 @@ class CorePersonMergeMappingResourceIntTest(
           .contentType(MediaType.APPLICATION_JSON)
           .body(
             BodyInserters.fromValue(
-              CorePersonAddressContactMergeMappingsDto(
+              CorePersonMergeMappingsDto(
                 toNomisPrisonNumber = toNomisPrisonNumber,
                 fromNomisPrisonNumber = fromNomisPrisonNumber,
                 addresses = emptyList(),
                 contacts = emptyList(),
                 addressUsages = emptyList(),
+                aliases = emptyList(),
+                identifiers = emptyList(),
               ),
             ),
           )
@@ -415,6 +585,94 @@ class CorePersonMergeMappingResourceIntTest(
         assertAddressesForPrisonNumber(fromNomisPrisonNumber).isEmpty()
         assertAddressUsagesForPrisonNumber(fromNomisPrisonNumber).isEmpty()
         assertContactsForPrisonNumber(fromNomisPrisonNumber).isEmpty()
+      }
+
+      @Test
+      fun `will persist the alias and identifier mappings for the merged to person`() = runTest {
+        webTestClient.post()
+          .uri("/mapping/core-person/merge")
+          .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(BodyInserters.fromValue(mapping))
+          .exchange()
+          .expectStatus().isOk
+
+        with(offenderAliasMappingRepository.findOneByCprId(mapping.aliases[0].cprId)!!) {
+          val expected = mapping.aliases[0]
+          assertThat(nomisOffenderId).isEqualTo(expected.nomisOffenderId)
+          assertThat(nomisPrisonNumber).isEqualTo(toNomisPrisonNumber)
+          assertThat(label).isEqualTo(expected.label)
+          assertThat(mappingType).isEqualTo(expected.mappingType)
+          assertThat(whenCreated).isEqualTo(expected.whenCreated)
+        }
+
+        with(offenderIdentifierMappingRepository.findOneByCprId(mapping.identifiers[0].cprId)!!) {
+          val expected = mapping.identifiers[0]
+          assertThat(nomisOffenderId).isEqualTo(expected.nomisOffenderId)
+          assertThat(nomisIdentifierSequence).isEqualTo(expected.nomisIdentifierSequence)
+          assertThat(nomisPrisonNumber).isEqualTo(toNomisPrisonNumber)
+          assertThat(label).isEqualTo(expected.label)
+          assertThat(mappingType).isEqualTo(expected.mappingType)
+          assertThat(whenCreated).isEqualTo(expected.whenCreated)
+        }
+      }
+
+      @Test
+      fun `will delete all alias and identifier mappings persisted before the replace for both people`() = runTest {
+        assertThat(offenderAliasMappingRepository.findOneByCprId(existingToPersonAliasMapping.cprId)).isNotNull()
+        assertThat(offenderIdentifierMappingRepository.findOneByCprId(existingToPersonIdentifierMapping.cprId)).isNotNull()
+        assertThat(offenderAliasMappingRepository.findOneByCprId(existingFromPersonAliasMapping.cprId)).isNotNull()
+        assertThat(offenderIdentifierMappingRepository.findOneByCprId(existingFromPersonIdentifierMapping.cprId)).isNotNull()
+        assertThat(offenderAliasMappingRepository.findOneByCprId(existingFromPersonOtherAliasMapping.cprId)).isNotNull()
+
+        webTestClient.post()
+          .uri("/mapping/core-person/merge")
+          .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(BodyInserters.fromValue(mapping))
+          .exchange()
+          .expectStatus().isOk
+
+        assertThat(offenderAliasMappingRepository.findOneByCprId(existingToPersonAliasMapping.cprId)).isNull()
+        assertThat(offenderIdentifierMappingRepository.findOneByCprId(existingToPersonIdentifierMapping.cprId)).isNull()
+        assertThat(offenderAliasMappingRepository.findOneByCprId(existingFromPersonAliasMapping.cprId)).isNull()
+        assertThat(offenderIdentifierMappingRepository.findOneByCprId(existingFromPersonIdentifierMapping.cprId)).isNull()
+        assertThat(offenderAliasMappingRepository.findOneByCprId(existingFromPersonOtherAliasMapping.cprId)).isNull()
+        assertAliasesForPrisonNumber(fromNomisPrisonNumber).isEmpty()
+        assertIdentifiersForPrisonNumber(fromNomisPrisonNumber).isEmpty()
+      }
+
+      @Test
+      fun `will remove the existing alias and identifier mappings for both persons when passed empty lists`() = runTest {
+        assertAliasesForPrisonNumber(toNomisPrisonNumber).isNotEmpty()
+        assertIdentifiersForPrisonNumber(toNomisPrisonNumber).isNotEmpty()
+        assertAliasesForPrisonNumber(fromNomisPrisonNumber).isNotEmpty()
+        assertIdentifiersForPrisonNumber(fromNomisPrisonNumber).isNotEmpty()
+
+        webTestClient.post()
+          .uri("/mapping/core-person/merge")
+          .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(
+            BodyInserters.fromValue(
+              CorePersonMergeMappingsDto(
+                toNomisPrisonNumber = toNomisPrisonNumber,
+                fromNomisPrisonNumber = fromNomisPrisonNumber,
+                addresses = emptyList(),
+                contacts = emptyList(),
+                addressUsages = emptyList(),
+                aliases = emptyList(),
+                identifiers = emptyList(),
+              ),
+            ),
+          )
+          .exchange()
+          .expectStatus().isOk
+
+        assertAliasesForPrisonNumber(toNomisPrisonNumber).isEmpty()
+        assertIdentifiersForPrisonNumber(toNomisPrisonNumber).isEmpty()
+        assertAliasesForPrisonNumber(fromNomisPrisonNumber).isEmpty()
+        assertIdentifiersForPrisonNumber(fromNomisPrisonNumber).isEmpty()
       }
     }
   }
@@ -847,4 +1105,6 @@ class CorePersonMergeMappingResourceIntTest(
   private suspend fun assertAddressesForPrisonNumber(prisonNumber: String) = assertThat(corePersonAddressMappingRepository.findAll().toList().filter { it.nomisPrisonNumber == prisonNumber })
   private suspend fun assertAddressUsagesForPrisonNumber(prisonNumber: String) = assertThat(corePersonAddressUsageMappingRepository.findAll().toList().filter { it.nomisPrisonNumber == prisonNumber })
   private suspend fun assertContactsForPrisonNumber(prisonNumber: String) = assertThat(corePersonContactMappingRepository.findAll().toList().filter { it.nomisPrisonNumber == prisonNumber })
+  private suspend fun assertAliasesForPrisonNumber(prisonNumber: String) = assertThat(offenderAliasMappingRepository.findAll().toList().filter { it.nomisPrisonNumber == prisonNumber })
+  private suspend fun assertIdentifiersForPrisonNumber(prisonNumber: String) = assertThat(offenderIdentifierMappingRepository.findAll().toList().filter { it.nomisPrisonNumber == prisonNumber })
 }
