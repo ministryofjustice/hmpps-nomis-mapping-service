@@ -447,6 +447,95 @@ class LegalStatusMappingResourceIntTest(
       .exchange()
   }
 
+  @Nested
+  @DisplayName("DELETE /mapping/legal-status/nomis-booking-id/{bookingId}/nomis-sequence/{sequence}")
+  inner class DeleteLegalStatusMappingByNomisId {
+    private val mapping = LegalStatusMapping(
+      dpsId = UUID.randomUUID(),
+      nomisBookingId = 12345L,
+      nomisSequenceNumber = 2,
+      mappingType = NOMIS_CREATED,
+    )
+    private val otherSequenceMapping = LegalStatusMapping(
+      dpsId = UUID.randomUUID(),
+      nomisBookingId = 12345L,
+      nomisSequenceNumber = 1,
+      mappingType = NOMIS_CREATED,
+    )
+
+    @AfterEach
+    fun tearDown() = runTest {
+      repository.deleteAll()
+    }
+
+    @Nested
+    inner class Security {
+      @Test
+      fun `access not authorised when no authority`() {
+        webTestClient.delete()
+          .uri("/mapping/legal-status/nomis-booking-id/12345/nomis-sequence/2")
+          .exchange()
+          .expectStatus().isUnauthorized
+      }
+
+      @Test
+      fun `access forbidden when no role`() {
+        webTestClient.delete()
+          .uri("/mapping/legal-status/nomis-booking-id/12345/nomis-sequence/2")
+          .headers(setAuthorisation(roles = listOf()))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+
+      @Test
+      fun `access forbidden with wrong role`() {
+        webTestClient.delete()
+          .uri("/mapping/legal-status/nomis-booking-id/12345/nomis-sequence/2")
+          .headers(setAuthorisation(roles = listOf("BANANAS")))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+    }
+
+    @Nested
+    inner class Validation {
+      @Test
+      fun `should return bad request when booking id is not a number`() {
+        webTestClient.delete()
+          .uri("/mapping/legal-status/nomis-booking-id/BANANAS/nomis-sequence/2")
+          .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+          .exchange()
+          .expectStatus().isBadRequest
+      }
+    }
+
+    @Nested
+    inner class HappyPath {
+      @Test
+      fun `should delete only the mapping for the booking and sequence`() = runTest {
+        repository.save(mapping)
+        repository.save(otherSequenceMapping)
+
+        webTestClient.deleteLegalStatusMapping(mapping.nomisBookingId, mapping.nomisSequenceNumber)
+          .expectStatus().isNoContent
+
+        assertThat(repository.findById(mapping.dpsId)).isNull()
+        assertThat(repository.findById(otherSequenceMapping.dpsId)).isNotNull()
+      }
+
+      @Test
+      fun `should succeed when the mapping does not exist`() {
+        webTestClient.deleteLegalStatusMapping(99999L, 1)
+          .expectStatus().isNoContent
+      }
+    }
+
+    private fun WebTestClient.deleteLegalStatusMapping(nomisBookingId: Long, nomisSequenceNumber: Int) = delete()
+      .uri("/mapping/legal-status/nomis-booking-id/$nomisBookingId/nomis-sequence/$nomisSequenceNumber")
+      .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+      .exchange()
+  }
+
   private fun WebTestClient.createLegalStatusMapping(mapping: LegalStatusMappingDto) = post()
     .uri("/mapping/legal-status")
     .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))

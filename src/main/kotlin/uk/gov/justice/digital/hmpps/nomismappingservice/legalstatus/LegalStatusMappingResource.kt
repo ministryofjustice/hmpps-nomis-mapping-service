@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.validation.annotation.Validated
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -156,6 +157,34 @@ class LegalStatusMappingResource(private val service: LegalStatusMappingService)
     @PathVariable
     sequence: Int,
   ): LegalStatusMappingDto = service.getMappingByNomisId(bookingId, sequence)
+
+  @DeleteMapping("/nomis-booking-id/{bookingId}/nomis-sequence/{sequence}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  @Operation(
+    summary = "Deletes a legal status mapping by NOMIS id",
+    description = "Deletes the mapping for a NOMIS booking id and sequence number. Succeeds if the mapping does not exist. Requires ROLE_NOMIS_MAPPING_API__SYNCHRONISATION__RW",
+    responses = [
+      ApiResponse(responseCode = "204", description = "Mapping deleted"),
+      ApiResponse(
+        responseCode = "401",
+        description = "Unauthorized to access this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "403",
+        description = "Access forbidden for this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+    ],
+  )
+  suspend fun deleteLegalStatusMappingByNomisId(
+    @Schema(description = "NOMIS booking id", example = "12345", required = true)
+    @PathVariable
+    bookingId: Long,
+    @Schema(description = "NOMIS sequence number within the booking", example = "1", required = true)
+    @PathVariable
+    sequence: Int,
+  ) = service.deleteMappingByNomisId(bookingId, sequence)
 
   private suspend fun findDuplicateInStoredMappings(mappings: List<LegalStatusMappingDto>): Pair<LegalStatusMappingDto, LegalStatusMappingDto>? {
     mappings.forEach { mapping ->
