@@ -190,6 +190,159 @@ class LegalStatusMappingResourceIntTest(
       .exchange()
   }
 
+  @Nested
+  @DisplayName("POST /mapping/legal-status/batch")
+  inner class CreateLegalStatusMappings {
+    private val mappings = listOf(
+      LegalStatusMappingDto(dpsId = UUID.randomUUID(), nomisBookingId = 12345L, nomisSequenceNumber = 1, label = "2026-12-07T10:00:00", mappingType = MIGRATED),
+      LegalStatusMappingDto(dpsId = UUID.randomUUID(), nomisBookingId = 12345L, nomisSequenceNumber = 2, label = "2026-12-07T10:00:00", mappingType = MIGRATED),
+      LegalStatusMappingDto(dpsId = UUID.randomUUID(), nomisBookingId = 67890L, nomisSequenceNumber = 1, label = "2026-12-07T10:00:00", mappingType = MIGRATED),
+    )
+
+    @AfterEach
+    fun tearDown() = runTest {
+      repository.deleteAll()
+    }
+
+    @Nested
+    inner class Security {
+      @Test
+      fun `access not authorised when no authority`() {
+        webTestClient.post()
+          .uri("/mapping/legal-status/batch")
+          .contentType(MediaType.APPLICATION_JSON)
+          .bodyValue(mappings)
+          .exchange()
+          .expectStatus().isUnauthorized
+      }
+
+      @Test
+      fun `access forbidden when no role`() {
+        webTestClient.post()
+          .uri("/mapping/legal-status/batch")
+          .headers(setAuthorisation(roles = listOf()))
+          .contentType(MediaType.APPLICATION_JSON)
+          .bodyValue(mappings)
+          .exchange()
+          .expectStatus().isForbidden
+      }
+
+      @Test
+      fun `access forbidden with wrong role`() {
+        webTestClient.post()
+          .uri("/mapping/legal-status/batch")
+          .headers(setAuthorisation(roles = listOf("BANANAS")))
+          .contentType(MediaType.APPLICATION_JSON)
+          .bodyValue(mappings)
+          .exchange()
+          .expectStatus().isForbidden
+      }
+    }
+
+    @Nested
+    inner class Validation {
+      @Test
+      fun `should return bad request when required fields are missing`() {
+        webTestClient.createLegalStatusMappingsJson("""[{"nomisBookingId": 12345, "nomisSequenceNumber": 1}]""")
+          .expectStatus().isBadRequest
+      }
+
+      @Test
+      fun `should return bad request when a label is too long`() = runTest {
+        webTestClient.createLegalStatusMappings(listOf(mappings[0], mappings[1].copy(label = "x".repeat(21))))
+          .expectStatus().isBadRequest
+
+        assertThat(repository.count()).isEqualTo(0)
+      }
+
+      @Test
+      fun `should reject the batch when a NOMIS id is already mapped`() = runTest {
+        val existing = LegalStatusMapping(dpsId = UUID.randomUUID(), nomisBookingId = 12345L, nomisSequenceNumber = 2, mappingType = NOMIS_CREATED)
+        repository.save(existing)
+
+        webTestClient.createLegalStatusMappings(mappings)
+          .expectStatus().isDuplicateMapping
+          .expectBody<TestDuplicateErrorResponse>()
+          .returnResult().responseBody!!
+          .apply {
+            assertThat(moreInfo.existing)
+              .containsEntry("dpsId", existing.dpsId.toString())
+              .containsEntry("nomisBookingId", existing.nomisBookingId.toInt())
+              .containsEntry("nomisSequenceNumber", existing.nomisSequenceNumber)
+            assertThat(moreInfo.duplicate)
+              .containsEntry("dpsId", mappings[1].dpsId.toString())
+              .containsEntry("nomisBookingId", mappings[1].nomisBookingId.toInt())
+              .containsEntry("nomisSequenceNumber", mappings[1].nomisSequenceNumber)
+          }
+
+        assertThat(repository.count()).isEqualTo(1)
+      }
+
+      @Test
+      fun `should reject the batch when a DPS id is already mapped`() = runTest {
+        val existing = LegalStatusMapping(dpsId = mappings[2].dpsId, nomisBookingId = 99999L, nomisSequenceNumber = 1, mappingType = NOMIS_CREATED)
+        repository.save(existing)
+
+        webTestClient.createLegalStatusMappings(mappings)
+          .expectStatus().isDuplicateMapping
+          .expectBody<TestDuplicateErrorResponse>()
+          .returnResult().responseBody!!
+          .apply {
+            assertThat(moreInfo.existing)
+              .containsEntry("dpsId", existing.dpsId.toString())
+              .containsEntry("nomisBookingId", existing.nomisBookingId.toInt())
+            assertThat(moreInfo.duplicate)
+              .containsEntry("dpsId", mappings[2].dpsId.toString())
+              .containsEntry("nomisBookingId", mappings[2].nomisBookingId.toInt())
+          }
+
+        assertThat(repository.count()).isEqualTo(1)
+      }
+    }
+
+    @Nested
+    inner class HappyPath {
+      @Test
+      fun `should create all mappings`() = runTest {
+        webTestClient.createLegalStatusMappings(mappings)
+          .expectStatus().isCreated
+
+        assertThat(repository.count()).isEqualTo(3)
+        mappings.forEach { mapping ->
+          with(repository.findById(mapping.dpsId)!!) {
+            assertThat(nomisBookingId).isEqualTo(mapping.nomisBookingId)
+            assertThat(nomisSequenceNumber).isEqualTo(mapping.nomisSequenceNumber)
+            assertThat(label).isEqualTo(mapping.label)
+            assertThat(mappingType).isEqualTo(MIGRATED)
+            assertThat(whenCreated).isNotNull()
+          }
+        }
+      }
+
+      @Test
+      fun `should accept an empty batch`() = runTest {
+        webTestClient.createLegalStatusMappings(listOf())
+          .expectStatus().isCreated
+
+        assertThat(repository.count()).isEqualTo(0)
+      }
+    }
+
+    private fun WebTestClient.createLegalStatusMappings(mappings: List<LegalStatusMappingDto>) = post()
+      .uri("/mapping/legal-status/batch")
+      .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+      .contentType(MediaType.APPLICATION_JSON)
+      .bodyValue(mappings)
+      .exchange()
+
+    private fun WebTestClient.createLegalStatusMappingsJson(json: String) = post()
+      .uri("/mapping/legal-status/batch")
+      .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+      .contentType(MediaType.APPLICATION_JSON)
+      .bodyValue(json)
+      .exchange()
+  }
+
   private fun WebTestClient.createLegalStatusMapping(mapping: LegalStatusMappingDto) = post()
     .uri("/mapping/legal-status")
     .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))

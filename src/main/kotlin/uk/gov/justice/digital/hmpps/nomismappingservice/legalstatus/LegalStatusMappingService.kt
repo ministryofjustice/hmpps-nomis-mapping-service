@@ -1,6 +1,7 @@
 package uk.gov.justice.digital.hmpps.nomismappingservice.legalstatus
 
 import com.microsoft.applicationinsights.TelemetryClient
+import kotlinx.coroutines.flow.collect
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -43,6 +44,11 @@ class LegalStatusMappingService(
       ),
       null,
     )
+  }
+
+  @Transactional
+  suspend fun createMappings(mappings: List<LegalStatusMappingDto>) {
+    repository.saveAll(mappings.map { it.toMapping() }).collect()
   }
 
   suspend fun findExistingMappingSimilarTo(mapping: LegalStatusMappingDto): LegalStatusMappingDto? = (
