@@ -1,6 +1,7 @@
 package uk.gov.justice.digital.hmpps.nomismappingservice.legalstatus
 
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -69,5 +70,70 @@ class LegalStatusMappingResource(private val service: LegalStatusMappingService)
       existing = service.findExistingMappingSimilarTo(mapping),
       cause = e,
     )
+  }
+
+  @PostMapping("/batch")
+  @ResponseStatus(HttpStatus.CREATED)
+  @Operation(
+    summary = "Creates a batch of new legal status mappings",
+    description = "Creates mappings between a batch of NOMIS booking ids and sequence numbers, and DPS legal status ids. No mappings are created if any are rejected. Requires ROLE_NOMIS_MAPPING_API__SYNCHRONISATION__RW",
+    requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
+      content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = LegalStatusMappingDto::class)))],
+    ),
+    responses = [
+      ApiResponse(responseCode = "201", description = "Mappings created"),
+      ApiResponse(
+        responseCode = "400",
+        description = "Invalid request",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "401",
+        description = "Unauthorized to access this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "403",
+        description = "Access forbidden for this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "409",
+        description = "Indicates a duplicate mapping has been rejected. If Error code = 1409 the body will return a DuplicateErrorResponse",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = DuplicateMappingErrorResponse::class))],
+      ),
+    ],
+  )
+  suspend fun createLegalStatusMappings(
+    @RequestBody @Valid
+    mappings: List<@Valid LegalStatusMappingDto>,
+  ) = try {
+    service.createMappings(mappings)
+  } catch (e: DuplicateKeyException) {
+    val (duplicate, existing) = findDuplicateInStoredMappings(mappings)
+      ?: findDuplicateWithinBatch(mappings)
+      ?: throw e
+    throw DuplicateMappingException(
+      messageIn = "Legal status mapping already exists",
+      duplicate = duplicate,
+      existing = existing,
+      cause = e,
+    )
+  }
+
+  private suspend fun findDuplicateInStoredMappings(mappings: List<LegalStatusMappingDto>): Pair<LegalStatusMappingDto, LegalStatusMappingDto>? {
+    mappings.forEach { mapping ->
+      service.findExistingMappingSimilarTo(mapping)?.let { return mapping to it }
+    }
+    return null
+  }
+
+  private fun findDuplicateWithinBatch(mappings: List<LegalStatusMappingDto>): Pair<LegalStatusMappingDto, LegalStatusMappingDto>? = mappings.withIndex().firstNotNullOfOrNull { (index, mapping) ->
+    mappings.take(index)
+      .firstOrNull {
+        it.dpsId == mapping.dpsId ||
+          (it.nomisBookingId == mapping.nomisBookingId && it.nomisSequenceNumber == mapping.nomisSequenceNumber)
+      }
+      ?.let { mapping to it }
   }
 }
