@@ -110,9 +110,7 @@ class LegalStatusMappingResource(private val service: LegalStatusMappingService)
   ) = try {
     service.createMappings(mappings)
   } catch (e: DuplicateKeyException) {
-    val (duplicate, existing) = findDuplicateInStoredMappings(mappings)
-      ?: findDuplicateWithinBatch(mappings)
-      ?: throw e
+    val (duplicate, existing) = findDuplicateInStoredMappings(mappings) ?: throw e
     throw DuplicateMappingException(
       messageIn = "Legal status mapping already exists",
       duplicate = duplicate,
@@ -126,14 +124,5 @@ class LegalStatusMappingResource(private val service: LegalStatusMappingService)
       service.findExistingMappingSimilarTo(mapping)?.let { return mapping to it }
     }
     return null
-  }
-
-  private fun findDuplicateWithinBatch(mappings: List<LegalStatusMappingDto>): Pair<LegalStatusMappingDto, LegalStatusMappingDto>? = mappings.withIndex().firstNotNullOfOrNull { (index, mapping) ->
-    mappings.take(index)
-      .firstOrNull {
-        it.dpsId == mapping.dpsId ||
-          (it.nomisBookingId == mapping.nomisBookingId && it.nomisSequenceNumber == mapping.nomisSequenceNumber)
-      }
-      ?.let { mapping to it }
   }
 }

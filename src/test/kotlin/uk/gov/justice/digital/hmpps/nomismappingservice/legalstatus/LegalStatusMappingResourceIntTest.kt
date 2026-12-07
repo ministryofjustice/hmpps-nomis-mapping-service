@@ -298,22 +298,6 @@ class LegalStatusMappingResourceIntTest(
 
         assertThat(repository.count()).isEqualTo(1)
       }
-
-      @Test
-      fun `should reject the batch when it contains the same NOMIS id twice`() = runTest {
-        val duplicate = mappings[0].copy(dpsId = UUID.randomUUID())
-
-        webTestClient.createLegalStatusMappings(mappings + duplicate)
-          .expectStatus().isDuplicateMapping
-          .expectBody<TestDuplicateErrorResponse>()
-          .returnResult().responseBody!!
-          .apply {
-            assertThat(moreInfo.existing).containsEntry("dpsId", mappings[0].dpsId.toString())
-            assertThat(moreInfo.duplicate).containsEntry("dpsId", duplicate.dpsId.toString())
-          }
-
-        assertThat(repository.count()).isEqualTo(0)
-      }
     }
 
     @Nested
