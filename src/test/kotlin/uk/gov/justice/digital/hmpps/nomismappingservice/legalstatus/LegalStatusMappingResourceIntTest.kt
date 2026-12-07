@@ -2,10 +2,13 @@ package uk.gov.justice.digital.hmpps.nomismappingservice.legalstatus
 
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.test.web.reactive.server.WebTestClient
@@ -340,6 +343,107 @@ class LegalStatusMappingResourceIntTest(
       .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
       .contentType(MediaType.APPLICATION_JSON)
       .bodyValue(json)
+      .exchange()
+  }
+
+  @Nested
+  @DisplayName("GET /mapping/legal-status/nomis-booking-id/{bookingId}/nomis-sequence/{sequence}")
+  @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+  inner class GetLegalStatusMappingByNomisId {
+    private val mapping = LegalStatusMapping(
+      dpsId = UUID.randomUUID(),
+      nomisBookingId = 12345L,
+      nomisSequenceNumber = 2,
+      label = "2026-12-07T10:00:00",
+      mappingType = MIGRATED,
+    )
+
+    @BeforeAll
+    fun setUp() = runTest {
+      repository.save(mapping)
+      repository.save(LegalStatusMapping(dpsId = UUID.randomUUID(), nomisBookingId = 12345L, nomisSequenceNumber = 1, mappingType = NOMIS_CREATED))
+    }
+
+    @AfterAll
+    fun tearDown() = runTest {
+      repository.deleteAll()
+    }
+
+    @Nested
+    inner class Security {
+      @Test
+      fun `access not authorised when no authority`() {
+        webTestClient.get()
+          .uri("/mapping/legal-status/nomis-booking-id/12345/nomis-sequence/2")
+          .exchange()
+          .expectStatus().isUnauthorized
+      }
+
+      @Test
+      fun `access forbidden when no role`() {
+        webTestClient.get()
+          .uri("/mapping/legal-status/nomis-booking-id/12345/nomis-sequence/2")
+          .headers(setAuthorisation(roles = listOf()))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+
+      @Test
+      fun `access forbidden with wrong role`() {
+        webTestClient.get()
+          .uri("/mapping/legal-status/nomis-booking-id/12345/nomis-sequence/2")
+          .headers(setAuthorisation(roles = listOf("BANANAS")))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+    }
+
+    @Nested
+    inner class Validation {
+      @Test
+      fun `should return not found when no mapping exists for the sequence`() {
+        webTestClient.getLegalStatusMapping(12345L, 3)
+          .expectStatus().isNotFound
+      }
+
+      @Test
+      fun `should return not found when no mapping exists for the booking`() {
+        webTestClient.getLegalStatusMapping(99999L, 2)
+          .expectStatus().isNotFound
+      }
+
+      @Test
+      fun `should return bad request when sequence is not a number`() {
+        webTestClient.get()
+          .uri("/mapping/legal-status/nomis-booking-id/12345/nomis-sequence/BANANAS")
+          .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+          .exchange()
+          .expectStatus().isBadRequest
+      }
+    }
+
+    @Nested
+    inner class HappyPath {
+      @Test
+      fun `should get mapping by NOMIS booking id and sequence`() {
+        webTestClient.getLegalStatusMapping(mapping.nomisBookingId, mapping.nomisSequenceNumber)
+          .expectStatus().isOk
+          .expectBody<LegalStatusMappingDto>()
+          .returnResult().responseBody!!
+          .apply {
+            assertThat(dpsId).isEqualTo(mapping.dpsId)
+            assertThat(nomisBookingId).isEqualTo(mapping.nomisBookingId)
+            assertThat(nomisSequenceNumber).isEqualTo(mapping.nomisSequenceNumber)
+            assertThat(label).isEqualTo(mapping.label)
+            assertThat(mappingType).isEqualTo(MIGRATED)
+            assertThat(whenCreated).isNotNull()
+          }
+      }
+    }
+
+    private fun WebTestClient.getLegalStatusMapping(nomisBookingId: Long, nomisSequenceNumber: Int) = get()
+      .uri("/mapping/legal-status/nomis-booking-id/$nomisBookingId/nomis-sequence/$nomisSequenceNumber")
+      .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
       .exchange()
   }
 
