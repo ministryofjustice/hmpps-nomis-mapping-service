@@ -57,6 +57,11 @@ class LegalStatusMappingService(
     ?.let { LegalStatusMappingDto(it) }
     ?: throw NotFoundException("Legal status mapping with nomisBookingId=$nomisBookingId, nomisSequenceNumber=$nomisSequenceNumber not found")
 
+  @Transactional
+  suspend fun deleteMappingByNomisId(nomisBookingId: Long, nomisSequenceNumber: Int) {
+    repository.deleteByNomisBookingIdAndNomisSequenceNumber(nomisBookingId, nomisSequenceNumber)
+  }
+
   suspend fun findExistingMappingSimilarTo(mapping: LegalStatusMappingDto): LegalStatusMappingDto? = (
     repository.findOneByNomisBookingIdAndNomisSequenceNumber(mapping.nomisBookingId, mapping.nomisSequenceNumber)
       ?: repository.findById(mapping.dpsId)
