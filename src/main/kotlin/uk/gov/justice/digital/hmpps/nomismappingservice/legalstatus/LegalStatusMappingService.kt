@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import uk.gov.justice.digital.hmpps.nomismappingservice.config.DuplicateMappingException
+import uk.gov.justice.digital.hmpps.nomismappingservice.service.NotFoundException
 
 @Service
 @Transactional(readOnly = true)
@@ -50,6 +51,11 @@ class LegalStatusMappingService(
   suspend fun createMappings(mappings: List<LegalStatusMappingDto>) {
     repository.saveAll(mappings.map { it.toMapping() }).collect()
   }
+
+  suspend fun getMappingByNomisId(nomisBookingId: Long, nomisSequenceNumber: Int): LegalStatusMappingDto = repository
+    .findOneByNomisBookingIdAndNomisSequenceNumber(nomisBookingId, nomisSequenceNumber)
+    ?.let { LegalStatusMappingDto(it) }
+    ?: throw NotFoundException("Legal status mapping with nomisBookingId=$nomisBookingId, nomisSequenceNumber=$nomisSequenceNumber not found")
 
   suspend fun findExistingMappingSimilarTo(mapping: LegalStatusMappingDto): LegalStatusMappingDto? = (
     repository.findOneByNomisBookingIdAndNomisSequenceNumber(mapping.nomisBookingId, mapping.nomisSequenceNumber)

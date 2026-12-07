@@ -11,6 +11,8 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.validation.annotation.Validated
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
@@ -118,6 +120,42 @@ class LegalStatusMappingResource(private val service: LegalStatusMappingService)
       cause = e,
     )
   }
+
+  @GetMapping("/nomis-booking-id/{bookingId}/nomis-sequence/{sequence}")
+  @Operation(
+    summary = "Gets a legal status mapping by NOMIS id",
+    description = "Retrieves the mapping for a NOMIS booking id and sequence number. Requires ROLE_NOMIS_MAPPING_API__SYNCHRONISATION__RW",
+    responses = [
+      ApiResponse(
+        responseCode = "200",
+        description = "Mapping returned",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = LegalStatusMappingDto::class))],
+      ),
+      ApiResponse(
+        responseCode = "401",
+        description = "Unauthorized to access this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "403",
+        description = "Access forbidden for this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "404",
+        description = "The mapping does not exist",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+    ],
+  )
+  suspend fun getLegalStatusMappingByNomisId(
+    @Schema(description = "NOMIS booking id", example = "12345", required = true)
+    @PathVariable
+    bookingId: Long,
+    @Schema(description = "NOMIS sequence number within the booking", example = "1", required = true)
+    @PathVariable
+    sequence: Int,
+  ): LegalStatusMappingDto = service.getMappingByNomisId(bookingId, sequence)
 
   private suspend fun findDuplicateInStoredMappings(mappings: List<LegalStatusMappingDto>): Pair<LegalStatusMappingDto, LegalStatusMappingDto>? {
     mappings.forEach { mapping ->
