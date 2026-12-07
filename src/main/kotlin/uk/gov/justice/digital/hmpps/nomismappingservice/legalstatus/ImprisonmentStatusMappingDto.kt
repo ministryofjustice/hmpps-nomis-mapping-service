@@ -7,10 +7,10 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
-@Schema(description = "Legal status mapping")
-data class LegalStatusMappingDto(
+@Schema(description = "Imprisonment status mapping")
+data class ImprisonmentStatusMappingDto(
 
-  @Schema(description = "Legal status id in DPS", example = "a1b2c3d4-e5f6-7890-abcd-ef1234567890", required = true)
+  @Schema(description = "Imprisonment status id in DPS", example = "a1b2c3d4-e5f6-7890-abcd-ef1234567890", required = true)
   val dpsId: UUID,
 
   @Schema(description = "NOMIS booking id", example = "12345", required = true)

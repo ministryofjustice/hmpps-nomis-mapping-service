@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController
 import uk.gov.justice.digital.hmpps.nomismappingservice.config.DuplicateMappingErrorResponse
 import uk.gov.justice.digital.hmpps.nomismappingservice.config.DuplicateMappingException
 import uk.gov.justice.hmpps.kotlin.common.ErrorResponse
+import java.util.UUID
 
 @RestController
 @Validated
@@ -35,7 +36,7 @@ class LegalStatusMappingResource(private val service: LegalStatusMappingService)
     summary = "Creates a new legal status mapping",
     description = "Creates a mapping between a NOMIS booking id and sequence number, and a DPS legal status id. Requires ROLE_NOMIS_MAPPING_API__SYNCHRONISATION__RW",
     requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
-      content = [Content(mediaType = "application/json", schema = Schema(implementation = LegalStatusMappingDto::class))],
+      content = [Content(mediaType = "application/json", schema = Schema(implementation = ImprisonmentStatusMappingDto::class))],
     ),
     responses = [
       ApiResponse(responseCode = "201", description = "Mapping created"),
@@ -63,7 +64,7 @@ class LegalStatusMappingResource(private val service: LegalStatusMappingService)
   )
   suspend fun createLegalStatusMapping(
     @RequestBody @Valid
-    mapping: LegalStatusMappingDto,
+    mapping: ImprisonmentStatusMappingDto,
   ) = try {
     service.createMapping(mapping)
   } catch (e: DuplicateKeyException) {
@@ -81,7 +82,7 @@ class LegalStatusMappingResource(private val service: LegalStatusMappingService)
     summary = "Creates a batch of new legal status mappings",
     description = "Creates mappings between a batch of NOMIS booking ids and sequence numbers, and DPS legal status ids. No mappings are created if any are rejected. Requires ROLE_NOMIS_MAPPING_API__SYNCHRONISATION__RW",
     requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
-      content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = LegalStatusMappingDto::class)))],
+      content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = ImprisonmentStatusMappingDto::class)))],
     ),
     responses = [
       ApiResponse(responseCode = "201", description = "Mappings created"),
@@ -109,7 +110,7 @@ class LegalStatusMappingResource(private val service: LegalStatusMappingService)
   )
   suspend fun createLegalStatusMappings(
     @RequestBody @Valid
-    mappings: List<@Valid LegalStatusMappingDto>,
+    mappings: List<@Valid ImprisonmentStatusMappingDto>,
   ) = try {
     service.createMappings(mappings)
   } catch (e: DuplicateKeyException) {
@@ -130,7 +131,7 @@ class LegalStatusMappingResource(private val service: LegalStatusMappingService)
       ApiResponse(
         responseCode = "200",
         description = "Mapping returned",
-        content = [Content(mediaType = "application/json", schema = Schema(implementation = LegalStatusMappingDto::class))],
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ImprisonmentStatusMappingDto::class))],
       ),
       ApiResponse(
         responseCode = "401",
@@ -156,7 +157,7 @@ class LegalStatusMappingResource(private val service: LegalStatusMappingService)
     @Schema(description = "NOMIS sequence number within the booking", example = "1", required = true)
     @PathVariable
     sequence: Int,
-  ): LegalStatusMappingDto = service.getMappingByNomisId(bookingId, sequence)
+  ): ImprisonmentStatusMappingDto = service.getMappingByNomisId(bookingId, sequence)
 
   @DeleteMapping("/nomis-booking-id/{bookingId}/nomis-sequence/{sequence}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -186,7 +187,75 @@ class LegalStatusMappingResource(private val service: LegalStatusMappingService)
     sequence: Int,
   ) = service.deleteMappingByNomisId(bookingId, sequence)
 
-  private suspend fun findDuplicateInStoredMappings(mappings: List<LegalStatusMappingDto>): Pair<LegalStatusMappingDto, LegalStatusMappingDto>? {
+  @GetMapping("/dps-id/{dpsId}")
+  @Operation(
+    summary = "Gets a legal status mapping by DPS id",
+    description = "Retrieves the mapping for a DPS legal status id. Requires ROLE_NOMIS_MAPPING_API__SYNCHRONISATION__RW",
+    responses = [
+      ApiResponse(
+        responseCode = "200",
+        description = "Mapping returned",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ImprisonmentStatusMappingDto::class))],
+      ),
+      ApiResponse(
+        responseCode = "400",
+        description = "Invalid DPS id",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "401",
+        description = "Unauthorized to access this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "403",
+        description = "Access forbidden for this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "404",
+        description = "The mapping does not exist",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+    ],
+  )
+  suspend fun getLegalStatusMappingByDpsId(
+    @Schema(description = "DPS legal status id", example = "a1b2c3d4-e5f6-7890-abcd-ef1234567890", required = true)
+    @PathVariable
+    dpsId: UUID,
+  ): ImprisonmentStatusMappingDto = service.getMappingByDpsId(dpsId)
+
+  @DeleteMapping("/dps-id/{dpsId}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  @Operation(
+    summary = "Deletes a legal status mapping by DPS id",
+    description = "Deletes the mapping for a DPS legal status id. Succeeds if the mapping does not exist. Requires ROLE_NOMIS_MAPPING_API__SYNCHRONISATION__RW",
+    responses = [
+      ApiResponse(responseCode = "204", description = "Mapping deleted"),
+      ApiResponse(
+        responseCode = "400",
+        description = "Invalid DPS id",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "401",
+        description = "Unauthorized to access this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "403",
+        description = "Access forbidden for this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+    ],
+  )
+  suspend fun deleteLegalStatusMappingByDpsId(
+    @Schema(description = "DPS legal status id", example = "a1b2c3d4-e5f6-7890-abcd-ef1234567890", required = true)
+    @PathVariable
+    dpsId: UUID,
+  ) = service.deleteMappingByDpsId(dpsId)
+
+  private suspend fun findDuplicateInStoredMappings(mappings: List<ImprisonmentStatusMappingDto>): Pair<ImprisonmentStatusMappingDto, ImprisonmentStatusMappingDto>? {
     mappings.forEach { mapping ->
       service.findExistingMappingSimilarTo(mapping)?.let { return mapping to it }
     }

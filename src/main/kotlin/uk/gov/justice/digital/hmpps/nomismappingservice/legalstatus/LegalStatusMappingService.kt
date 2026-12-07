@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import uk.gov.justice.digital.hmpps.nomismappingservice.config.DuplicateMappingException
 import uk.gov.justice.digital.hmpps.nomismappingservice.service.NotFoundException
+import java.util.UUID
 
 @Service
 @Transactional(readOnly = true)
@@ -19,9 +20,9 @@ class LegalStatusMappingService(
   }
 
   @Transactional
-  suspend fun createMapping(mapping: LegalStatusMappingDto) {
+  suspend fun createMapping(mapping: ImprisonmentStatusMappingDto) {
     repository.findOneByNomisBookingIdAndNomisSequenceNumber(mapping.nomisBookingId, mapping.nomisSequenceNumber)
-      ?.let { LegalStatusMappingDto(it) }
+      ?.let { ImprisonmentStatusMappingDto(it) }
       ?.let { existing ->
         if (existing.dpsId == mapping.dpsId) {
           log.debug("Not creating legal status mapping as it already exists: {}", existing)
@@ -48,13 +49,13 @@ class LegalStatusMappingService(
   }
 
   @Transactional
-  suspend fun createMappings(mappings: List<LegalStatusMappingDto>) {
+  suspend fun createMappings(mappings: List<ImprisonmentStatusMappingDto>) {
     repository.saveAll(mappings.map { it.toMapping() }).collect()
   }
 
-  suspend fun getMappingByNomisId(nomisBookingId: Long, nomisSequenceNumber: Int): LegalStatusMappingDto = repository
+  suspend fun getMappingByNomisId(nomisBookingId: Long, nomisSequenceNumber: Int): ImprisonmentStatusMappingDto = repository
     .findOneByNomisBookingIdAndNomisSequenceNumber(nomisBookingId, nomisSequenceNumber)
-    ?.let { LegalStatusMappingDto(it) }
+    ?.let { ImprisonmentStatusMappingDto(it) }
     ?: throw NotFoundException("Legal status mapping with nomisBookingId=$nomisBookingId, nomisSequenceNumber=$nomisSequenceNumber not found")
 
   @Transactional
@@ -62,8 +63,18 @@ class LegalStatusMappingService(
     repository.deleteByNomisBookingIdAndNomisSequenceNumber(nomisBookingId, nomisSequenceNumber)
   }
 
-  suspend fun findExistingMappingSimilarTo(mapping: LegalStatusMappingDto): LegalStatusMappingDto? = (
+  suspend fun getMappingByDpsId(dpsId: UUID): ImprisonmentStatusMappingDto = repository
+    .findById(dpsId)
+    ?.let { ImprisonmentStatusMappingDto(it) }
+    ?: throw NotFoundException("Legal status mapping with dpsId=$dpsId not found")
+
+  @Transactional
+  suspend fun deleteMappingByDpsId(dpsId: UUID) {
+    repository.deleteById(dpsId)
+  }
+
+  suspend fun findExistingMappingSimilarTo(mapping: ImprisonmentStatusMappingDto): ImprisonmentStatusMappingDto? = (
     repository.findOneByNomisBookingIdAndNomisSequenceNumber(mapping.nomisBookingId, mapping.nomisSequenceNumber)
       ?: repository.findById(mapping.dpsId)
-    )?.let { LegalStatusMappingDto(it) }
+    )?.let { ImprisonmentStatusMappingDto(it) }
 }
