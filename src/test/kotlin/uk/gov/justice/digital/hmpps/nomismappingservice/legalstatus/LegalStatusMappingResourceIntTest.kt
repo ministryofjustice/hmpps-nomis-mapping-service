@@ -28,7 +28,7 @@ class LegalStatusMappingResourceIntTest(
   @Nested
   @DisplayName("POST /mapping/legal-status")
   inner class CreateLegalStatusMapping {
-    private val mapping = LegalStatusMappingDto(
+    private val mapping = ImprisonmentStatusMappingDto(
       dpsId = UUID.randomUUID(),
       nomisBookingId = 12345L,
       nomisSequenceNumber = 1,
@@ -197,9 +197,9 @@ class LegalStatusMappingResourceIntTest(
   @DisplayName("POST /mapping/legal-status/batch")
   inner class CreateLegalStatusMappings {
     private val mappings = listOf(
-      LegalStatusMappingDto(dpsId = UUID.randomUUID(), nomisBookingId = 12345L, nomisSequenceNumber = 1, label = "2026-12-07T10:00:00", mappingType = MIGRATED),
-      LegalStatusMappingDto(dpsId = UUID.randomUUID(), nomisBookingId = 12345L, nomisSequenceNumber = 2, label = "2026-12-07T10:00:00", mappingType = MIGRATED),
-      LegalStatusMappingDto(dpsId = UUID.randomUUID(), nomisBookingId = 67890L, nomisSequenceNumber = 1, label = "2026-12-07T10:00:00", mappingType = MIGRATED),
+      ImprisonmentStatusMappingDto(dpsId = UUID.randomUUID(), nomisBookingId = 12345L, nomisSequenceNumber = 1, label = "2026-12-07T10:00:00", mappingType = MIGRATED),
+      ImprisonmentStatusMappingDto(dpsId = UUID.randomUUID(), nomisBookingId = 12345L, nomisSequenceNumber = 2, label = "2026-12-07T10:00:00", mappingType = MIGRATED),
+      ImprisonmentStatusMappingDto(dpsId = UUID.randomUUID(), nomisBookingId = 67890L, nomisSequenceNumber = 1, label = "2026-12-07T10:00:00", mappingType = MIGRATED),
     )
 
     @AfterEach
@@ -331,7 +331,7 @@ class LegalStatusMappingResourceIntTest(
       }
     }
 
-    private fun WebTestClient.createLegalStatusMappings(mappings: List<LegalStatusMappingDto>) = post()
+    private fun WebTestClient.createLegalStatusMappings(mappings: List<ImprisonmentStatusMappingDto>) = post()
       .uri("/mapping/legal-status/batch")
       .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
       .contentType(MediaType.APPLICATION_JSON)
@@ -428,7 +428,7 @@ class LegalStatusMappingResourceIntTest(
       fun `should get mapping by NOMIS booking id and sequence`() {
         webTestClient.getLegalStatusMapping(mapping.nomisBookingId, mapping.nomisSequenceNumber)
           .expectStatus().isOk
-          .expectBody<LegalStatusMappingDto>()
+          .expectBody<ImprisonmentStatusMappingDto>()
           .returnResult().responseBody!!
           .apply {
             assertThat(dpsId).isEqualTo(mapping.dpsId)
@@ -536,7 +536,191 @@ class LegalStatusMappingResourceIntTest(
       .exchange()
   }
 
-  private fun WebTestClient.createLegalStatusMapping(mapping: LegalStatusMappingDto) = post()
+  @Nested
+  @DisplayName("GET /mapping/legal-status/dps-id/{dpsId}")
+  @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+  inner class GetLegalStatusMappingByDpsId {
+    private val mapping = LegalStatusMapping(
+      dpsId = UUID.randomUUID(),
+      nomisBookingId = 12345L,
+      nomisSequenceNumber = 2,
+      label = "2026-12-07T10:00:00",
+      mappingType = MIGRATED,
+    )
+
+    @BeforeAll
+    fun setUp() = runTest {
+      repository.save(mapping)
+      repository.save(LegalStatusMapping(dpsId = UUID.randomUUID(), nomisBookingId = 12345L, nomisSequenceNumber = 1, mappingType = NOMIS_CREATED))
+    }
+
+    @AfterAll
+    fun tearDown() = runTest {
+      repository.deleteAll()
+    }
+
+    @Nested
+    inner class Security {
+      @Test
+      fun `access not authorised when no authority`() {
+        webTestClient.get()
+          .uri("/mapping/legal-status/dps-id/${mapping.dpsId}")
+          .exchange()
+          .expectStatus().isUnauthorized
+      }
+
+      @Test
+      fun `access forbidden when no role`() {
+        webTestClient.get()
+          .uri("/mapping/legal-status/dps-id/${mapping.dpsId}")
+          .headers(setAuthorisation(roles = listOf()))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+
+      @Test
+      fun `access forbidden with wrong role`() {
+        webTestClient.get()
+          .uri("/mapping/legal-status/dps-id/${mapping.dpsId}")
+          .headers(setAuthorisation(roles = listOf("BANANAS")))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+    }
+
+    @Nested
+    inner class Validation {
+      @Test
+      fun `should return not found when no mapping exists for the DPS id`() {
+        webTestClient.getLegalStatusMapping(UUID.randomUUID())
+          .expectStatus().isNotFound
+      }
+
+      @Test
+      fun `should return bad request when DPS id is not a UUID`() {
+        webTestClient.get()
+          .uri("/mapping/legal-status/dps-id/BANANAS")
+          .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+          .exchange()
+          .expectStatus().isBadRequest
+      }
+    }
+
+    @Nested
+    inner class HappyPath {
+      @Test
+      fun `should get mapping by DPS id`() {
+        webTestClient.getLegalStatusMapping(mapping.dpsId)
+          .expectStatus().isOk
+          .expectBody<ImprisonmentStatusMappingDto>()
+          .returnResult().responseBody!!
+          .apply {
+            assertThat(dpsId).isEqualTo(mapping.dpsId)
+            assertThat(nomisBookingId).isEqualTo(mapping.nomisBookingId)
+            assertThat(nomisSequenceNumber).isEqualTo(mapping.nomisSequenceNumber)
+            assertThat(label).isEqualTo(mapping.label)
+            assertThat(mappingType).isEqualTo(MIGRATED)
+            assertThat(whenCreated).isNotNull()
+          }
+      }
+    }
+
+    private fun WebTestClient.getLegalStatusMapping(dpsId: UUID) = get()
+      .uri("/mapping/legal-status/dps-id/$dpsId")
+      .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+      .exchange()
+  }
+
+  @Nested
+  @DisplayName("DELETE /mapping/legal-status/dps-id/{dpsId}")
+  inner class DeleteLegalStatusMappingByDpsId {
+    private val mapping = LegalStatusMapping(
+      dpsId = UUID.randomUUID(),
+      nomisBookingId = 12345L,
+      nomisSequenceNumber = 2,
+      mappingType = NOMIS_CREATED,
+    )
+    private val otherMapping = LegalStatusMapping(
+      dpsId = UUID.randomUUID(),
+      nomisBookingId = 12345L,
+      nomisSequenceNumber = 1,
+      mappingType = NOMIS_CREATED,
+    )
+
+    @AfterEach
+    fun tearDown() = runTest {
+      repository.deleteAll()
+    }
+
+    @Nested
+    inner class Security {
+      @Test
+      fun `access not authorised when no authority`() {
+        webTestClient.delete()
+          .uri("/mapping/legal-status/dps-id/${mapping.dpsId}")
+          .exchange()
+          .expectStatus().isUnauthorized
+      }
+
+      @Test
+      fun `access forbidden when no role`() {
+        webTestClient.delete()
+          .uri("/mapping/legal-status/dps-id/${mapping.dpsId}")
+          .headers(setAuthorisation(roles = listOf()))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+
+      @Test
+      fun `access forbidden with wrong role`() {
+        webTestClient.delete()
+          .uri("/mapping/legal-status/dps-id/${mapping.dpsId}")
+          .headers(setAuthorisation(roles = listOf("BANANAS")))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+    }
+
+    @Nested
+    inner class Validation {
+      @Test
+      fun `should return bad request when DPS id is not a UUID`() {
+        webTestClient.delete()
+          .uri("/mapping/legal-status/dps-id/BANANAS")
+          .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+          .exchange()
+          .expectStatus().isBadRequest
+      }
+    }
+
+    @Nested
+    inner class HappyPath {
+      @Test
+      fun `should delete only the mapping for the DPS id`() = runTest {
+        repository.save(mapping)
+        repository.save(otherMapping)
+
+        webTestClient.deleteLegalStatusMapping(mapping.dpsId)
+          .expectStatus().isNoContent
+
+        assertThat(repository.findById(mapping.dpsId)).isNull()
+        assertThat(repository.findById(otherMapping.dpsId)).isNotNull()
+      }
+
+      @Test
+      fun `should succeed when the mapping does not exist`() {
+        webTestClient.deleteLegalStatusMapping(UUID.randomUUID())
+          .expectStatus().isNoContent
+      }
+    }
+
+    private fun WebTestClient.deleteLegalStatusMapping(dpsId: UUID) = delete()
+      .uri("/mapping/legal-status/dps-id/$dpsId")
+      .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+      .exchange()
+  }
+
+  private fun WebTestClient.createLegalStatusMapping(mapping: ImprisonmentStatusMappingDto) = post()
     .uri("/mapping/legal-status")
     .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
     .contentType(MediaType.APPLICATION_JSON)
