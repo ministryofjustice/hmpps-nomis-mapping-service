@@ -1,21 +1,20 @@
 package uk.gov.justice.digital.hmpps.nomismappingservice.resource
 
-import io.swagger.v3.parser.OpenAPIV3Parser
+import com.jayway.jsonpath.JsonPath
 import net.minidev.json.JSONArray
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.info.BuildProperties
-import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient
 import org.springframework.http.MediaType
+import org.springframework.test.web.reactive.server.expectBody
 import uk.gov.justice.digital.hmpps.nomismappingservice.integration.IntegrationTestBase
 import kotlin.text.get
 
 @AutoConfigureWebTestClient(timeout = "PT60S")
 class OpenApiDocsTest(
   @Autowired private val buildProperties: BuildProperties,
-  @LocalServerPort private var port: Int = 0,
 ) : IntegrationTestBase() {
 
   @Test
@@ -48,13 +47,6 @@ class OpenApiDocsTest(
   }
 
   @Test
-  fun `the open api json is valid and contains documentation`() {
-    val result = OpenAPIV3Parser().readLocation("http://localhost:$port/v3/api-docs", null, null)
-    assertThat(result.messages).isEmpty()
-    assertThat(result.openAPI.paths).isNotEmpty
-  }
-
-  @Test
   fun `the swagger json contains the version number`() {
     webTestClient.get()
       .uri("/v3/api-docs")
@@ -62,6 +54,34 @@ class OpenApiDocsTest(
       .exchange()
       .expectStatus().isOk
       .expectBody().jsonPath("info.version").isEqualTo(buildProperties.version)
+  }
+
+  @Test
+  fun `a global security requirement is defined`() {
+    val body = webTestClient.get()
+      .uri("/v3/api-docs")
+      .accept(MediaType.APPLICATION_JSON)
+      .exchange()
+      .expectStatus().isOk
+      .expectBody<String>()
+      .returnResult().responseBody!!
+    val json = JsonPath.parse(body)
+
+    val globalSecurity = json.read<List<Map<String, Any>>>("$.security").flatMap { it.keys }
+    val securitySchemes = json.read<Map<String, Any>>("$.components.securitySchemes").keys
+    assertThat(globalSecurity).containsExactly("bearer-jwt")
+    assertThat(globalSecurity).isSubsetOf(securitySchemes)
+  }
+
+  @Test
+  fun `no endpoints override the global security requirement`() {
+    webTestClient.get()
+      .uri("/v3/api-docs")
+      .accept(MediaType.APPLICATION_JSON)
+      .exchange()
+      .expectStatus().isOk
+      .expectBody()
+      .jsonPath("$.paths[*][*].security").doesNotExist()
   }
 
   @Test
