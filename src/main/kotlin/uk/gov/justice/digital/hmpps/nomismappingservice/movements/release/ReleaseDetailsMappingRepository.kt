@@ -9,6 +9,7 @@ import java.util.UUID
 @Repository
 interface ReleaseDetailsMappingRepository : CoroutineCrudRepository<ReleaseDetailsMapping, Long> {
   suspend fun findByDpsId(dpsId: UUID): ReleaseDetailsMapping?
+  suspend fun deleteByNomisBookingIdIn(nomisBookingIds: Collection<Long>)
 
   /**
    * Atomically inserts the mapping, or replaces the DPS id and mapping type of the booking's existing mapping.
