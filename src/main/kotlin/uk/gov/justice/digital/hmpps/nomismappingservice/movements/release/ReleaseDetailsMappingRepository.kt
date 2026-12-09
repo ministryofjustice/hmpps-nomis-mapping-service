@@ -9,6 +9,7 @@ import java.util.UUID
 @Repository
 interface ReleaseDetailsMappingRepository : CoroutineCrudRepository<ReleaseDetailsMapping, Long> {
   suspend fun findByDpsId(dpsId: UUID): ReleaseDetailsMapping?
+  suspend fun findByNomisBookingIdIn(nomisBookingIds: Collection<Long>): List<ReleaseDetailsMapping>
   suspend fun deleteByNomisBookingIdIn(nomisBookingIds: Collection<Long>)
 
   /**
