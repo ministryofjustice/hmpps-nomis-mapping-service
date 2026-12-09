@@ -186,4 +186,92 @@ class ReleaseDetailsMigrationResourceIntTest(
       }
     }
   }
+
+  @Nested
+  @DisplayName("POST /mapping/release-schedule/nomis-booking-ids/get-list")
+  inner class GetMappingsByBookingIds {
+    private val NOMIS_BOOKING_ID = 12345L
+    private val DPS_ID = UUID.randomUUID()
+    private val NOMIS_OTHER_BOOKING_ID = 12344L
+    private val DPS_OTHER_ID = UUID.randomUUID()
+    private val NOMIS_UNREQUESTED_BOOKING_ID = 12343L
+
+    @BeforeEach
+    fun setUp() = runTest {
+      mappingRepository.deleteAll()
+      mappingRepository.save(ReleaseDetailsMapping(NOMIS_BOOKING_ID, DPS_ID, "some_label", MIGRATED))
+      mappingRepository.save(ReleaseDetailsMapping(NOMIS_OTHER_BOOKING_ID, DPS_OTHER_ID, null, NOMIS_CREATED))
+      mappingRepository.save(ReleaseDetailsMapping(NOMIS_UNREQUESTED_BOOKING_ID, UUID.randomUUID(), "some_label", MIGRATED))
+    }
+
+    private fun WebTestClient.getMappings(bookingIds: List<Long>) = post()
+      .uri("/mapping/release-schedule/nomis-booking-ids/get-list")
+      .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+      .contentType(MediaType.APPLICATION_JSON)
+      .body(BodyInserters.fromValue(bookingIds))
+      .exchange()
+      .expectStatus().isOk
+      .expectBodyList(ReleaseDetailsBookingMappingDto::class.java)
+      .returnResult().responseBody!!
+
+    @Nested
+    inner class HappyPath {
+      @Test
+      fun `should return mappings for the requested bookings only`() {
+        val mappings = webTestClient.getMappings(listOf(NOMIS_BOOKING_ID, NOMIS_OTHER_BOOKING_ID))
+
+        assertThat(mappings).containsExactlyInAnyOrder(
+          ReleaseDetailsBookingMappingDto(bookingId = NOMIS_BOOKING_ID, dpsId = DPS_ID),
+          ReleaseDetailsBookingMappingDto(bookingId = NOMIS_OTHER_BOOKING_ID, dpsId = DPS_OTHER_ID),
+        )
+      }
+
+      @Test
+      fun `should omit bookings with no mappings`() {
+        val mappings = webTestClient.getMappings(listOf(NOMIS_BOOKING_ID, 99999L))
+
+        assertThat(mappings.map { it.bookingId }).containsExactly(NOMIS_BOOKING_ID)
+      }
+
+      @Test
+      fun `should return empty list when no bookings requested`() {
+        assertThat(webTestClient.getMappings(listOf())).isEmpty()
+      }
+    }
+
+    @Nested
+    inner class Security {
+      @Test
+      fun `access not authorised when no authority`() {
+        webTestClient.post()
+          .uri("/mapping/release-schedule/nomis-booking-ids/get-list")
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(BodyInserters.fromValue(listOf(NOMIS_BOOKING_ID)))
+          .exchange()
+          .expectStatus().isUnauthorized
+      }
+
+      @Test
+      fun `access forbidden when no role`() {
+        webTestClient.post()
+          .uri("/mapping/release-schedule/nomis-booking-ids/get-list")
+          .headers(setAuthorisation(roles = listOf()))
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(BodyInserters.fromValue(listOf(NOMIS_BOOKING_ID)))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+
+      @Test
+      fun `access forbidden with wrong role`() {
+        webTestClient.post()
+          .uri("/mapping/release-schedule/nomis-booking-ids/get-list")
+          .headers(setAuthorisation(roles = listOf("BANANAS")))
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(BodyInserters.fromValue(listOf(NOMIS_BOOKING_ID)))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+    }
+  }
 }

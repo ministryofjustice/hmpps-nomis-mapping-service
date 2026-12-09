@@ -27,6 +27,13 @@ class ReleaseDetailsMigrationService(
     migrationRepository.deleteById(mappings.offenderNo)
     migrationRepository.save(ReleaseDetailsMigration(mappings.offenderNo, mappings.migrationId))
   }
+
+  suspend fun getMappingsByBookingIds(bookingIds: List<Long>): List<ReleaseDetailsBookingMappingDto> {
+    if (bookingIds.isEmpty()) return listOf()
+
+    return mappingRepository.findByNomisBookingIdIn(bookingIds)
+      .map { ReleaseDetailsBookingMappingDto(bookingId = it.nomisBookingId, dpsId = it.dpsId) }
+  }
 }
 
 private fun ReleaseDetailsBookingMappingDto.toEntity(migrationId: String) = ReleaseDetailsMapping(
