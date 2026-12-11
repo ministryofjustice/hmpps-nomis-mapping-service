@@ -50,6 +50,8 @@ class LegalStatusMappingService(
 
   @Transactional
   suspend fun createMappings(mappings: List<ImprisonmentStatusMappingDto>) {
+    repository.deleteAllById(mappings.map { it.dpsId })
+    mappings.forEach { repository.deleteByNomisBookingIdAndNomisSequenceNumber(it.nomisBookingId, it.nomisSequenceNumber) }
     repository.saveAll(mappings.map { it.toMapping() }).collect()
   }
 
