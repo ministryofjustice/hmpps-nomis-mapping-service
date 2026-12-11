@@ -79,8 +79,8 @@ class LegalStatusMappingResource(private val service: LegalStatusMappingService)
   @PostMapping("/batch")
   @ResponseStatus(HttpStatus.CREATED)
   @Operation(
-    summary = "Creates a batch of new legal status mappings",
-    description = "Creates mappings between a batch of NOMIS booking ids and sequence numbers, and DPS legal status ids. No mappings are created if any are rejected. Requires ROLE_NOMIS_MAPPING_API__SYNCHRONISATION__RW",
+    summary = "Creates or replaces a batch of legal status mappings",
+    description = "Creates mappings between a batch of NOMIS booking ids and sequence numbers, and DPS legal status ids. Any existing mappings with the same DPS id or NOMIS booking id and sequence number are replaced. Requires ROLE_NOMIS_MAPPING_API__SYNCHRONISATION__RW",
     requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
       content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = ImprisonmentStatusMappingDto::class)))],
     ),
@@ -101,27 +101,12 @@ class LegalStatusMappingResource(private val service: LegalStatusMappingService)
         description = "Access forbidden for this endpoint",
         content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
       ),
-      ApiResponse(
-        responseCode = "409",
-        description = "Indicates a duplicate mapping has been rejected. If Error code = 1409 the body will return a DuplicateErrorResponse",
-        content = [Content(mediaType = "application/json", schema = Schema(implementation = DuplicateMappingErrorResponse::class))],
-      ),
     ],
   )
   suspend fun createLegalStatusMappings(
     @RequestBody @Valid
     mappings: List<@Valid ImprisonmentStatusMappingDto>,
-  ) = try {
-    service.createMappings(mappings)
-  } catch (e: DuplicateKeyException) {
-    val (duplicate, existing) = findDuplicateInStoredMappings(mappings) ?: throw e
-    throw DuplicateMappingException(
-      messageIn = "Legal status mapping already exists",
-      duplicate = duplicate,
-      existing = existing,
-      cause = e,
-    )
-  }
+  ) = service.createMappings(mappings)
 
   @GetMapping("/nomis-booking-id/{bookingId}/nomis-sequence/{sequence}")
   @Operation(
@@ -254,11 +239,4 @@ class LegalStatusMappingResource(private val service: LegalStatusMappingService)
     @PathVariable
     dpsId: UUID,
   ) = service.deleteMappingByDpsId(dpsId)
-
-  private suspend fun findDuplicateInStoredMappings(mappings: List<ImprisonmentStatusMappingDto>): Pair<ImprisonmentStatusMappingDto, ImprisonmentStatusMappingDto>? {
-    mappings.forEach { mapping ->
-      service.findExistingMappingSimilarTo(mapping)?.let { return mapping to it }
-    }
-    return null
-  }
 }

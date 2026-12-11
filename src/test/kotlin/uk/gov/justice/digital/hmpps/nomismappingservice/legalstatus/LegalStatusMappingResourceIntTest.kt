@@ -257,50 +257,6 @@ class LegalStatusMappingResourceIntTest(
 
         assertThat(repository.count()).isEqualTo(0)
       }
-
-      @Test
-      fun `should reject the batch when a NOMIS id is already mapped`() = runTest {
-        val existing = LegalStatusMapping(dpsId = UUID.randomUUID(), nomisBookingId = 12345L, nomisSequenceNumber = 2, mappingType = NOMIS_CREATED)
-        repository.save(existing)
-
-        webTestClient.createLegalStatusMappings(mappings)
-          .expectStatus().isDuplicateMapping
-          .expectBody<TestDuplicateErrorResponse>()
-          .returnResult().responseBody!!
-          .apply {
-            assertThat(moreInfo.existing)
-              .containsEntry("dpsId", existing.dpsId.toString())
-              .containsEntry("nomisBookingId", existing.nomisBookingId.toInt())
-              .containsEntry("nomisSequenceNumber", existing.nomisSequenceNumber)
-            assertThat(moreInfo.duplicate)
-              .containsEntry("dpsId", mappings[1].dpsId.toString())
-              .containsEntry("nomisBookingId", mappings[1].nomisBookingId.toInt())
-              .containsEntry("nomisSequenceNumber", mappings[1].nomisSequenceNumber)
-          }
-
-        assertThat(repository.count()).isEqualTo(1)
-      }
-
-      @Test
-      fun `should reject the batch when a DPS id is already mapped`() = runTest {
-        val existing = LegalStatusMapping(dpsId = mappings[2].dpsId, nomisBookingId = 99999L, nomisSequenceNumber = 1, mappingType = NOMIS_CREATED)
-        repository.save(existing)
-
-        webTestClient.createLegalStatusMappings(mappings)
-          .expectStatus().isDuplicateMapping
-          .expectBody<TestDuplicateErrorResponse>()
-          .returnResult().responseBody!!
-          .apply {
-            assertThat(moreInfo.existing)
-              .containsEntry("dpsId", existing.dpsId.toString())
-              .containsEntry("nomisBookingId", existing.nomisBookingId.toInt())
-            assertThat(moreInfo.duplicate)
-              .containsEntry("dpsId", mappings[2].dpsId.toString())
-              .containsEntry("nomisBookingId", mappings[2].nomisBookingId.toInt())
-          }
-
-        assertThat(repository.count()).isEqualTo(1)
-      }
     }
 
     @Nested
@@ -320,6 +276,47 @@ class LegalStatusMappingResourceIntTest(
             assertThat(whenCreated).isNotNull()
           }
         }
+      }
+
+      @Test
+      fun `should replace an existing mapping with the same NOMIS id`() = runTest {
+        val existing = LegalStatusMapping(dpsId = UUID.randomUUID(), nomisBookingId = 12345L, nomisSequenceNumber = 2, mappingType = NOMIS_CREATED)
+        repository.save(existing)
+
+        webTestClient.createLegalStatusMappings(mappings)
+          .expectStatus().isCreated
+
+        assertThat(repository.count()).isEqualTo(3)
+        assertThat(repository.findById(existing.dpsId)).isNull()
+        assertThat(repository.findOneByNomisBookingIdAndNomisSequenceNumber(12345L, 2)!!.dpsId).isEqualTo(mappings[1].dpsId)
+      }
+
+      @Test
+      fun `should replace an existing mapping with the same DPS id`() = runTest {
+        val existing = LegalStatusMapping(dpsId = mappings[2].dpsId, nomisBookingId = 99999L, nomisSequenceNumber = 1, mappingType = NOMIS_CREATED)
+        repository.save(existing)
+
+        webTestClient.createLegalStatusMappings(mappings)
+          .expectStatus().isCreated
+
+        assertThat(repository.count()).isEqualTo(3)
+        assertThat(repository.findOneByNomisBookingIdAndNomisSequenceNumber(99999L, 1)).isNull()
+        with(repository.findById(mappings[2].dpsId)!!) {
+          assertThat(nomisBookingId).isEqualTo(67890L)
+          assertThat(mappingType).isEqualTo(MIGRATED)
+        }
+      }
+
+      @Test
+      fun `should leave unrelated mappings untouched`() = runTest {
+        val unrelated = LegalStatusMapping(dpsId = UUID.randomUUID(), nomisBookingId = 12345L, nomisSequenceNumber = 3, mappingType = NOMIS_CREATED)
+        repository.save(unrelated)
+
+        webTestClient.createLegalStatusMappings(mappings)
+          .expectStatus().isCreated
+
+        assertThat(repository.count()).isEqualTo(4)
+        assertThat(repository.findById(unrelated.dpsId)).isNotNull()
       }
 
       @Test
