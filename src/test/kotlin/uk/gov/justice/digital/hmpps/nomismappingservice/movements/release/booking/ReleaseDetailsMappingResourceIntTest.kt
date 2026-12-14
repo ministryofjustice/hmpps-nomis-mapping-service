@@ -1,4 +1,4 @@
-package uk.gov.justice.digital.hmpps.nomismappingservice.movements.release
+package uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.booking
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -21,6 +21,7 @@ import org.springframework.test.web.reactive.server.returnResult
 import uk.gov.justice.digital.hmpps.nomismappingservice.helper.TestDuplicateErrorResponse
 import uk.gov.justice.digital.hmpps.nomismappingservice.integration.IntegrationTestBase
 import uk.gov.justice.digital.hmpps.nomismappingservice.integration.isDuplicateMapping
+import uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.ReleaseDetailsMappingType
 import uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.ReleaseDetailsMappingType.DPS_CREATED
 import uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.ReleaseDetailsMappingType.MIGRATED
 import uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.ReleaseDetailsMappingType.NOMIS_CREATED

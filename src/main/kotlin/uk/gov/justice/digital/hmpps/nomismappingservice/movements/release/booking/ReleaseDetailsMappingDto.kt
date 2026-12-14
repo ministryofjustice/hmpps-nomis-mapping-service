@@ -1,7 +1,8 @@
-package uk.gov.justice.digital.hmpps.nomismappingservice.movements.release
+package uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.booking
 
 import com.fasterxml.jackson.annotation.JsonInclude
 import io.swagger.v3.oas.annotations.media.Schema
+import uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.ReleaseDetailsMappingType
 import java.util.UUID
 
 @JsonInclude(JsonInclude.Include.NON_NULL)

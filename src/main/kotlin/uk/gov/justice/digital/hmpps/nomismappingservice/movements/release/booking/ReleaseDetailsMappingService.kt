@@ -1,4 +1,4 @@
-package uk.gov.justice.digital.hmpps.nomismappingservice.movements.release
+package uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.booking
 
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.stereotype.Service

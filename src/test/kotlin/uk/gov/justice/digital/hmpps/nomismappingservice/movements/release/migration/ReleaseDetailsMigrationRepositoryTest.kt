@@ -1,4 +1,4 @@
-package uk.gov.justice.digital.hmpps.nomismappingservice.movements.release
+package uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.migration
 
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat

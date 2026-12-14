@@ -1,9 +1,11 @@
-package uk.gov.justice.digital.hmpps.nomismappingservice.movements.release
+package uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.migration
 
 import kotlinx.coroutines.flow.count
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.ReleaseDetailsMappingType.MIGRATED
+import uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.booking.ReleaseDetailsMapping
+import uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.booking.ReleaseDetailsMappingRepository
 
 @Service
 class ReleaseDetailsMigrationService(
