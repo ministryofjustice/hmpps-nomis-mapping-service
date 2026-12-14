@@ -25,12 +25,15 @@ class ReleaseDetailsMappingService(
     } catch (e: DuplicateKeyException) {
       // Postgres only arbitrates on the booking key, so a concurrent insert of the same booking and DPS id can
       // still violate the DPS id constraint. If the DPS id now belongs to this booking, retry as an update.
-      if (getMappingByDpsId(mappingDto.dpsId)?.nomisBookingId != mappingDto.nomisBookingId) throw e
+      if (getMappingByDpsIdOrNull(mappingDto.dpsId)?.nomisBookingId != mappingDto.nomisBookingId) throw e
       repository.upsert(mappingDto)
     }
   }
 
-  suspend fun getMappingByDpsId(dpsId: UUID) = repository.findByDpsId(dpsId)?.toMappingDto()
+  suspend fun getMappingByDpsId(dpsId: UUID) = getMappingByDpsIdOrNull(dpsId)
+    ?: throw NotFoundException("Release details mapping for DPS id $dpsId not found")
+
+  suspend fun getMappingByDpsIdOrNull(dpsId: UUID) = repository.findByDpsId(dpsId)?.toMappingDto()
 }
 
 fun ReleaseDetailsMapping.toMappingDto() = ReleaseDetailsMappingDto(nomisBookingId, dpsId, mappingType)
