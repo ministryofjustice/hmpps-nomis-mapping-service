@@ -108,6 +108,90 @@ class ReleaseDetailsMappingResourceIntTest(
   }
 
   @Nested
+  @DisplayName("GET /mapping/release-schedule/dps-id/{dpsId}")
+  inner class GetReleaseDetailsMappingByDpsId {
+
+    @AfterEach
+    fun tearDown() = runTest {
+      repository.deleteAll()
+    }
+
+    @Nested
+    inner class Security {
+
+      @Test
+      fun `access not authorised when no authority`() {
+        webTestClient.get()
+          .uri("/mapping/release-schedule/dps-id/${UUID.randomUUID()}")
+          .exchange()
+          .expectStatus().isUnauthorized
+      }
+
+      @Test
+      fun `access forbidden when no role`() {
+        webTestClient.get()
+          .uri("/mapping/release-schedule/dps-id/${UUID.randomUUID()}")
+          .headers(setAuthorisation(roles = listOf()))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+
+      @Test
+      fun `access forbidden with wrong role`() {
+        webTestClient.get()
+          .uri("/mapping/release-schedule/dps-id/${UUID.randomUUID()}")
+          .headers(setAuthorisation(roles = listOf("BANANAS")))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+    }
+
+    @Nested
+    inner class Validation {
+      @Test
+      fun `should return not found when mapping does not exist`() {
+        webTestClient.getReleaseDetailsMappingByDpsId(UUID.randomUUID())
+          .expectStatus().isNotFound
+      }
+
+      @Test
+      fun `should return bad request when DPS id is not a UUID`() {
+        webTestClient.get()
+          .uri("/mapping/release-schedule/dps-id/not-a-uuid")
+          .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+          .exchange()
+          .expectStatus().isBadRequest
+      }
+    }
+
+    @Nested
+    inner class HappyPath {
+      val mapping = ReleaseDetailsMapping(
+        nomisBookingId = 12345L,
+        dpsId = UUID.randomUUID(),
+        label = "2026-12-02T10:00:00",
+        mappingType = ReleaseDetailsMappingType.MIGRATED,
+        whenUpdated = LocalDateTime.now(),
+      )
+
+      @Test
+      fun `should get release details mapping by DPS ID`() = runTest {
+        repository.save(mapping)
+
+        webTestClient.getReleaseDetailsMappingByDpsId(mapping.dpsId)
+          .expectStatus().isOk
+          .expectBody<ReleaseDetailsMappingDto>()
+          .returnResult().responseBody!!
+          .apply {
+            assertThat(nomisBookingId).isEqualTo(mapping.nomisBookingId)
+            assertThat(dpsId).isEqualTo(mapping.dpsId)
+            assertThat(mappingType).isEqualTo(ReleaseDetailsMappingType.MIGRATED)
+          }
+      }
+    }
+  }
+
+  @Nested
   @DisplayName("PUT /mapping/release-schedule")
   inner class UpsertReleaseDetailsMapping {
 
@@ -296,6 +380,11 @@ class ReleaseDetailsMappingResourceIntTest(
 
   private fun WebTestClient.getReleaseDetailsMapping(nomisBookingId: Long) = get()
     .uri("/mapping/release-schedule/nomis-id/$nomisBookingId")
+    .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+    .exchange()
+
+  private fun WebTestClient.getReleaseDetailsMappingByDpsId(dpsId: UUID) = get()
+    .uri("/mapping/release-schedule/dps-id/$dpsId")
     .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
     .exchange()
 

@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import uk.gov.justice.digital.hmpps.nomismappingservice.config.DuplicateMappingException
 import uk.gov.justice.hmpps.kotlin.common.ErrorResponse
+import java.util.UUID
 
 @RestController
 @Validated
@@ -52,6 +53,33 @@ class ReleaseDetailsMappingResource(
     @PathVariable nomisBookingId: Long,
   ) = service.getMappingByNomisBookingId(nomisBookingId)
 
+  @GetMapping("/dps-id/{dpsId}")
+  @Operation(
+    summary = "Gets the release details mapping for a booking by DPS ID",
+    description = "Gets the release details mapping for a booking by DPS release details ID. Requires ROLE_NOMIS_MAPPING_API__SYNCHRONISATION__RW",
+    responses = [
+      ApiResponse(responseCode = "200", description = "Release details mapping returned"),
+      ApiResponse(
+        responseCode = "401",
+        description = "Unauthorized to access this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "403",
+        description = "Access forbidden for this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "404",
+        description = "The mapping does not exist.",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+    ],
+  )
+  suspend fun getReleaseDetailsMappingByDpsId(
+    @PathVariable dpsId: UUID,
+  ) = service.getMappingByDpsId(dpsId)
+
   @PutMapping
   @Operation(
     summary = "Creates a release details mapping, or replaces the existing mapping for the booking",
@@ -86,7 +114,7 @@ class ReleaseDetailsMappingResource(
     throw DuplicateMappingException(
       messageIn = "Release details mapping already exists",
       duplicate = mapping,
-      existing = service.getMappingByDpsId(mapping.dpsId),
+      existing = service.getMappingByDpsIdOrNull(mapping.dpsId),
       cause = dke,
     )
   }
