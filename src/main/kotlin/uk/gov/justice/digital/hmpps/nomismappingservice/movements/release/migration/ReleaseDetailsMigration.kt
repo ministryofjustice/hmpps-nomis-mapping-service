@@ -1,4 +1,4 @@
-package uk.gov.justice.digital.hmpps.nomismappingservice.movements.release
+package uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.migration
 
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.annotation.Id

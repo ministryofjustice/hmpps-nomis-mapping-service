@@ -1,6 +1,6 @@
 @file:Suppress("ktlint:standard:property-naming")
 
-package uk.gov.justice.digital.hmpps.nomismappingservice.movements.release
+package uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.migration
 
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
@@ -16,6 +16,8 @@ import uk.gov.justice.digital.hmpps.nomismappingservice.integration.IntegrationT
 import uk.gov.justice.digital.hmpps.nomismappingservice.integration.isDuplicateMapping
 import uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.ReleaseDetailsMappingType.MIGRATED
 import uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.ReleaseDetailsMappingType.NOMIS_CREATED
+import uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.booking.ReleaseDetailsMapping
+import uk.gov.justice.digital.hmpps.nomismappingservice.movements.release.booking.ReleaseDetailsMappingRepository
 import java.util.UUID
 
 class ReleaseDetailsMigrationResourceIntTest(
