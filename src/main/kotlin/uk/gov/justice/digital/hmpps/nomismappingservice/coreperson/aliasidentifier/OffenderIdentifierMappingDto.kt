@@ -18,3 +18,15 @@ class OffenderIdentifierMappingDto(
   mappingType: CorePersonMappingType,
   whenCreated: LocalDateTime?,
 ) : AbstractCorePersonMappingDto(label = label, mappingType = mappingType, whenCreated = whenCreated)
+
+@Schema(description = "An identifier that NOMIS has moved to a different offender id and sequence")
+data class MovedOffenderIdentifierMappingDto(
+  @Schema(description = "The NOMIS offender id the identifier was previously against", example = "1234567")
+  val oldOffenderId: Long,
+  @Schema(description = "The previous NOMIS identifier sequence", example = "1")
+  val oldSequence: Int,
+  @Schema(description = "The NOMIS offender id the identifier is now against", example = "7654321")
+  val newOffenderId: Long,
+  @Schema(description = "The new NOMIS identifier sequence", example = "3")
+  val newSequence: Int,
+)

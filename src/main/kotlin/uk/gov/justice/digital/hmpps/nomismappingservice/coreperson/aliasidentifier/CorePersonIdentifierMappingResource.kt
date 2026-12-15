@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
@@ -132,6 +133,43 @@ class CorePersonIdentifierMappingResource(private val service: CorePersonIdentif
     @RequestBody @Valid
     mappings: List<OffenderIdentifierMappingDto>,
   ) = service.replaceOffenderIdentifierMappings(nomisOffenderId = nomisOffenderId, mappings = mappings)
+
+  @PutMapping("/move")
+  @Operation(
+    summary = "Moves offender identifier mappings to new nomis offender ids and sequences",
+    description = """Moves identifier mappings after NOMIS has moved the identifiers to a different offender id, e.g. when the working name changes.
+      NOMIS renumbers the sequences of moved identifiers, so each move gives the old and new offender id and sequence.
+      The CPR id and prison number of each mapping are unchanged.
+      Moves whose old mapping no longer exists are ignored, so repeating the request is safe.
+      Requires ROLE_NOMIS_MAPPING_API__SYNCHRONISATION__RW""",
+    responses = [
+      ApiResponse(responseCode = "200", description = "Mappings moved, or there were no mappings to move"),
+      ApiResponse(
+        responseCode = "400",
+        description = "Invalid moves, e.g. an identifier is moved twice, two identifiers are moved to the same place, or an offender is both a source and a target",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "401",
+        description = "Unauthorized to access this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "403",
+        description = "Access forbidden for this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "409",
+        description = "A new offender id and sequence is already mapped. No mappings are moved",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = DuplicateMappingErrorResponse::class))],
+      ),
+    ],
+  )
+  suspend fun moveOffenderIdentifierMappings(
+    @RequestBody @Valid
+    moves: List<MovedOffenderIdentifierMappingDto>,
+  ) = service.moveOffenderIdentifierMappings(moves)
 
   @DeleteMapping("/nomis-offender-id/{nomisOffenderId}/nomis-identifier-sequence/{nomisIdentifierSequence}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
