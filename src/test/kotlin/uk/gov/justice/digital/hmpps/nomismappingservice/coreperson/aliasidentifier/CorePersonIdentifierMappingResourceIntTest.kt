@@ -380,6 +380,210 @@ class CorePersonIdentifierMappingResourceIntTest : IntegrationTestBase() {
   }
 
   @Nested
+  @DisplayName("PUT /mapping/core-person/identifier/move")
+  inner class MoveIdentifiers {
+    private val fromNomisOffenderId = 12345L
+    private val toNomisOffenderId = 67890L
+    private val otherNomisOffenderId = 55555L
+
+    // NOMIS shifts the moved sequences past those the target already has (here the target already has sequence 1)
+    private val moves = listOf(
+      MovedOffenderIdentifierMappingDto(oldOffenderId = fromNomisOffenderId, oldSequence = 1, newOffenderId = toNomisOffenderId, newSequence = 2),
+      MovedOffenderIdentifierMappingDto(oldOffenderId = fromNomisOffenderId, oldSequence = 2, newOffenderId = toNomisOffenderId, newSequence = 3),
+    )
+
+    private fun identifierMapping(cprId: String, sequence: Int, offenderId: Long) = OffenderIdentifierMapping(
+      cprId = cprId,
+      nomisOffenderId = offenderId,
+      nomisIdentifierSequence = sequence,
+      nomisPrisonNumber = "A1234BC",
+      label = "2020-01-01T10:00",
+      mappingType = CorePersonMappingType.NOMIS_CREATED,
+      whenCreated = LocalDateTime.parse("2020-01-01T10:14"),
+    )
+
+    private fun move(body: List<MovedOffenderIdentifierMappingDto> = moves) = webTestClient.put()
+      .uri("/mapping/core-person/identifier/move")
+      .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+      .contentType(MediaType.APPLICATION_JSON)
+      .body(BodyInserters.fromValue(body))
+      .exchange()
+
+    @Nested
+    inner class Security {
+      @Test
+      fun `access not authorised when no authority`() {
+        webTestClient.put()
+          .uri("/mapping/core-person/identifier/move")
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(BodyInserters.fromValue(moves))
+          .exchange()
+          .expectStatus().isUnauthorized
+      }
+
+      @Test
+      fun `access forbidden when no role`() {
+        webTestClient.put()
+          .uri("/mapping/core-person/identifier/move")
+          .headers(setAuthorisation(roles = listOf()))
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(BodyInserters.fromValue(moves))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+
+      @Test
+      fun `access forbidden with wrong role`() {
+        webTestClient.put()
+          .uri("/mapping/core-person/identifier/move")
+          .headers(setAuthorisation(roles = listOf("BANANAS")))
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(BodyInserters.fromValue(moves))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+    }
+
+    @Nested
+    inner class Validation {
+      @Test
+      fun `400 when an offender is both moved from and moved to`() {
+        move(
+          listOf(MovedOffenderIdentifierMappingDto(oldOffenderId = fromNomisOffenderId, oldSequence = 1, newOffenderId = fromNomisOffenderId, newSequence = 2)),
+        ).expectStatus().isBadRequest
+      }
+
+      @Test
+      fun `400 when the same identifier is moved twice`() {
+        move(
+          listOf(
+            MovedOffenderIdentifierMappingDto(oldOffenderId = fromNomisOffenderId, oldSequence = 1, newOffenderId = toNomisOffenderId, newSequence = 2),
+            MovedOffenderIdentifierMappingDto(oldOffenderId = fromNomisOffenderId, oldSequence = 1, newOffenderId = toNomisOffenderId, newSequence = 3),
+          ),
+        ).expectStatus().isBadRequest
+      }
+
+      @Test
+      fun `400 when two identifiers are moved to the same place`() {
+        move(
+          listOf(
+            MovedOffenderIdentifierMappingDto(oldOffenderId = fromNomisOffenderId, oldSequence = 1, newOffenderId = toNomisOffenderId, newSequence = 2),
+            MovedOffenderIdentifierMappingDto(oldOffenderId = fromNomisOffenderId, oldSequence = 2, newOffenderId = toNomisOffenderId, newSequence = 2),
+          ),
+        ).expectStatus().isBadRequest
+      }
+
+      @Test
+      fun `400 when body is not a list of moves`() {
+        webTestClient.put()
+          .uri("/mapping/core-person/identifier/move")
+          .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+          .contentType(MediaType.APPLICATION_JSON)
+          .bodyValue("""[{ "oldOffenderId": 12345 }]""")
+          .exchange()
+          .expectStatus().isBadRequest
+      }
+
+      @Test
+      fun `409 and nothing moved when the new offender id and sequence is already mapped`() = runTest {
+        offenderIdentifierMappingRepository.save(identifierMapping(cprId = "3d4e5f6a-0000-4000-8000-000000000101", sequence = 1, offenderId = fromNomisOffenderId))
+        offenderIdentifierMappingRepository.save(identifierMapping(cprId = "3d4e5f6a-0000-4000-8000-000000000102", sequence = 2, offenderId = fromNomisOffenderId))
+        offenderIdentifierMappingRepository.save(identifierMapping(cprId = "3d4e5f6a-0000-4000-8000-000000000203", sequence = 3, offenderId = toNomisOffenderId))
+
+        val duplicateResponse = move()
+          .expectStatus().isDuplicateMapping
+          .expectBody(object : ParameterizedTypeReference<TestDuplicateErrorResponse>() {})
+          .returnResult().responseBody
+
+        with(duplicateResponse!!) {
+          assertThat(moreInfo.duplicate["cprId"]).isEqualTo("3d4e5f6a-0000-4000-8000-000000000102")
+          assertThat(moreInfo.existing!!["cprId"]).isEqualTo("3d4e5f6a-0000-4000-8000-000000000203")
+        }
+        assertThat(offenderIdentifierMappingRepository.findAllByNomisOffenderIdIn(listOf(fromNomisOffenderId)).map { it.cprId })
+          .containsExactlyInAnyOrder("3d4e5f6a-0000-4000-8000-000000000101", "3d4e5f6a-0000-4000-8000-000000000102")
+        assertThat(offenderIdentifierMappingRepository.findAllByNomisOffenderIdIn(listOf(toNomisOffenderId)).map { it.cprId })
+          .containsExactly("3d4e5f6a-0000-4000-8000-000000000203")
+      }
+    }
+
+    @Nested
+    inner class HappyPath {
+      @BeforeEach
+      fun setUp() = runTest {
+        offenderIdentifierMappingRepository.save(identifierMapping(cprId = "3d4e5f6a-0000-4000-8000-000000000101", sequence = 1, offenderId = fromNomisOffenderId))
+        offenderIdentifierMappingRepository.save(identifierMapping(cprId = "3d4e5f6a-0000-4000-8000-000000000102", sequence = 2, offenderId = fromNomisOffenderId))
+        offenderIdentifierMappingRepository.save(identifierMapping(cprId = "3d4e5f6a-0000-4000-8000-000000000201", sequence = 1, offenderId = toNomisOffenderId))
+        offenderIdentifierMappingRepository.save(identifierMapping(cprId = "3d4e5f6a-0000-4000-8000-000000000301", sequence = 1, offenderId = otherNomisOffenderId))
+      }
+
+      @Test
+      fun `will move the mappings to the new offender id and sequences`() = runTest {
+        move().expectStatus().isOk
+
+        assertThat(offenderIdentifierMappingRepository.findAllByNomisOffenderIdIn(listOf(fromNomisOffenderId))).isEmpty()
+        assertThat(offenderIdentifierMappingRepository.findAllByNomisOffenderIdIn(listOf(toNomisOffenderId)))
+          .extracting("cprId", "nomisIdentifierSequence")
+          .containsExactlyInAnyOrder(
+            tuple("3d4e5f6a-0000-4000-8000-000000000201", 1),
+            tuple("3d4e5f6a-0000-4000-8000-000000000101", 2),
+            tuple("3d4e5f6a-0000-4000-8000-000000000102", 3),
+          )
+      }
+
+      @Test
+      fun `will retain the other mapping details`() = runTest {
+        move().expectStatus().isOk
+
+        with(offenderIdentifierMappingRepository.findOneByCprId("3d4e5f6a-0000-4000-8000-000000000101")!!) {
+          assertThat(nomisPrisonNumber).isEqualTo("A1234BC")
+          assertThat(label).isEqualTo("2020-01-01T10:00")
+          assertThat(mappingType).isEqualTo(CorePersonMappingType.NOMIS_CREATED)
+          assertThat(whenCreated).isEqualTo(LocalDateTime.parse("2020-01-01T10:14"))
+        }
+      }
+
+      @Test
+      fun `will not touch mappings for other nomis offender ids`() = runTest {
+        move().expectStatus().isOk
+
+        assertThat(offenderIdentifierMappingRepository.findAllByNomisOffenderIdIn(listOf(otherNomisOffenderId)).map { it.cprId })
+          .containsExactly("3d4e5f6a-0000-4000-8000-000000000301")
+      }
+
+      @Test
+      fun `repeating the move is safe and has no further effect`() = runTest {
+        move().expectStatus().isOk
+        move().expectStatus().isOk
+
+        assertThat(offenderIdentifierMappingRepository.findAllByNomisOffenderIdIn(listOf(fromNomisOffenderId))).isEmpty()
+        assertThat(offenderIdentifierMappingRepository.findAllByNomisOffenderIdIn(listOf(toNomisOffenderId)))
+          .extracting("cprId", "nomisIdentifierSequence")
+          .containsExactlyInAnyOrder(
+            tuple("3d4e5f6a-0000-4000-8000-000000000201", 1),
+            tuple("3d4e5f6a-0000-4000-8000-000000000101", 2),
+            tuple("3d4e5f6a-0000-4000-8000-000000000102", 3),
+          )
+      }
+
+      @Test
+      fun `will move the remaining mappings when some have already been moved`() = runTest {
+        move(moves.take(1)).expectStatus().isOk
+        move().expectStatus().isOk
+
+        assertThat(offenderIdentifierMappingRepository.findAllByNomisOffenderIdIn(listOf(fromNomisOffenderId))).isEmpty()
+        assertThat(offenderIdentifierMappingRepository.findAllByNomisOffenderIdIn(listOf(toNomisOffenderId))).hasSize(3)
+      }
+
+      @Test
+      fun `will succeed when there is nothing to move`() = runTest {
+        move(emptyList()).expectStatus().isOk
+
+        assertThat(offenderIdentifierMappingRepository.findAllByNomisOffenderIdIn(listOf(fromNomisOffenderId))).hasSize(2)
+      }
+    }
+  }
+
+  @Nested
   @DisplayName("GET /mapping/core-person/identifier/cpr-id/{cprOffenderIdentifierId}")
   inner class GetByCprId {
     private val cprId = "c85ef4dd-0f66-41d4-a9b5-930cdd7f208f"
