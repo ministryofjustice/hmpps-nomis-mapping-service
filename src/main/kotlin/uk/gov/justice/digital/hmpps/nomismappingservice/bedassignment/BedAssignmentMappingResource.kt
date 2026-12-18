@@ -308,7 +308,6 @@ class BedAssignmentMappingResource(private val mappingService: BedAssignmentMapp
     dpsBedAssignmentId: String,
   ) = mappingService.deleteMapping(dpsBedAssignmentId)
 
-
   private suspend fun getExistingMappingSimilarTo(mapping: BedAssignmentMappingIdDto) = runCatching {
     mappingService.getMappingByNomisId(mapping.nomisBookingId, mapping.nomisSequence)
   }.getOrElse {
