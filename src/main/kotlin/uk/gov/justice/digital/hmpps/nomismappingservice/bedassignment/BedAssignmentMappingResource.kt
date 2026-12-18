@@ -209,11 +209,6 @@ class BedAssignmentMappingResource(private val mappingService: BedAssignmentMapp
         description = "No booking ids supplied",
         content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
       ),
-      ApiResponse(
-        responseCode = "404",
-        description = "One or more of the bookings has no mappings",
-        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
-      ),
     ],
   )
   suspend fun getBedAssignmentMappingsByBookingIds(

@@ -108,13 +108,10 @@ class BedAssignmentMappingService(
     ?.let { BedAssignmentMappingDto(it) }
     ?: throw NotFoundException("Bed assignment with dpsBedAssignmentId=$dpsBedAssignmentId not found")
 
-  suspend fun getMappingsByBookingIds(bookingIds: List<Long>): List<BedAssignmentMappingDto> {
-    val mappings = repository
-      .findAllByNomisBookingIdInOrderByNomisBookingIdAscNomisSequenceAsc(bookingIds)
-      .map { BedAssignmentMappingDto(it) }
-      .toList()
-    return mappings
-  }
+  suspend fun getMappingsByBookingIds(bookingIds: List<Long>): List<BedAssignmentMappingDto> = repository
+    .findAllByNomisBookingIdInOrderByNomisBookingIdAscNomisSequenceAsc(bookingIds)
+    .map { BedAssignmentMappingDto(it) }
+    .toList()
 
   suspend fun getMappingForLatestMigrated(): BedAssignmentMappingDto = repository
     .findFirstByMappingTypeOrderByWhenCreatedDesc(BedAssignmentMappingType.MIGRATED)
