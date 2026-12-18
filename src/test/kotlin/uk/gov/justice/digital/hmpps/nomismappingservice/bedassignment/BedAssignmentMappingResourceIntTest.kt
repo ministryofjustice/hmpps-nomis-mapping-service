@@ -739,6 +739,97 @@ class BedAssignmentMappingResourceIntTest : IntegrationTestBase() {
   }
 
   @Nested
+  @DisplayName("POST /mapping/bed-assignments/booking-ids")
+  inner class GetMappingsByBookingIds {
+    // The shared AfterEach clears the table after every test, so data is created per test
+    @BeforeEach
+    fun setUp() = runTest {
+      listOf(1L to 1, 1L to 2, 2L to 1, 3L to 1).forEachIndexed { i, (booking, sequence) ->
+        repository.save(
+          BedAssignmentMapping(
+            dpsBedAssignmentId = generateUUID(i.toLong()),
+            nomisBookingId = booking,
+            nomisSequence = sequence,
+            label = "2023-01-01T12:45:12",
+            mappingType = BedAssignmentMappingType.MIGRATED,
+          ),
+        )
+      }
+    }
+
+    private fun postBookingIds(bookingIds: List<Long>, roles: List<String>? = listOf("ROLE_NOMIS_MAPPING_API__SYNCHRONISATION__RW")) = webTestClient.post()
+      .uri("/mapping/bed-assignments/booking-ids")
+      .apply { roles?.let { headers(setAuthorisation(roles = it)) } }
+      .contentType(MediaType.APPLICATION_JSON)
+      .bodyValue(bookingIds)
+      .exchange()
+
+    @Nested
+    inner class Security {
+      @Test
+      fun `access not authorised when no authority`() {
+        postBookingIds(listOf(1L), roles = null)
+          .expectStatus().isUnauthorized
+      }
+
+      @Test
+      fun `access forbidden when no role`() {
+        postBookingIds(listOf(1L), roles = listOf())
+          .expectStatus().isForbidden
+      }
+
+      @Test
+      fun `access forbidden with wrong role`() {
+        postBookingIds(listOf(1L), roles = listOf("ROLE_BANANAS"))
+          .expectStatus().isForbidden
+      }
+    }
+
+    @Nested
+    inner class Validation {
+      @Test
+      fun `will return 400 when body is not a list of booking ids`() {
+        webTestClient.post()
+          .uri("/mapping/bed-assignments/booking-ids")
+          .headers(setAuthorisation(roles = listOf("ROLE_NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+          .contentType(MediaType.APPLICATION_JSON)
+          .bodyValue("""["abc"]""")
+          .exchange()
+          .expectStatus().isBadRequest
+      }
+
+      @Test
+      fun `will return 400 when no booking ids supplied`() {
+        postBookingIds(listOf())
+          .expectStatus().isBadRequest
+      }
+
+      @Test
+      fun `will return 404 when any booking has no mappings`() {
+        postBookingIds(listOf(2L, 999L))
+          .expectStatus().isNotFound
+      }
+    }
+
+    @Nested
+    inner class HappyPath {
+      @Test
+      fun `will return all mappings for the given bookings`() {
+        postBookingIds(listOf(1L, 3L))
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.length()").isEqualTo(3)
+          .jsonPath("$[0].nomisBookingId").isEqualTo(1)
+          .jsonPath("$[0].nomisSequence").isEqualTo(1)
+          .jsonPath("$[1].nomisBookingId").isEqualTo(1)
+          .jsonPath("$[1].nomisSequence").isEqualTo(2)
+          .jsonPath("$[2].nomisBookingId").isEqualTo(3)
+          .jsonPath("$[2].nomisSequence").isEqualTo(1)
+      }
+    }
+  }
+
+  @Nested
   @DisplayName("GET /mapping/bed-assignments/dps-bed-assignment-id/{dpsBedAssignmentId}")
   inner class GetMappingsByDpsId {
     lateinit var mapping1: BedAssignmentMapping

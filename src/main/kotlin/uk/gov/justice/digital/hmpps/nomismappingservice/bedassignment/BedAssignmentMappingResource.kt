@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Size
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.domain.Pageable
 import org.springframework.data.web.PageableDefault
@@ -192,6 +193,35 @@ class BedAssignmentMappingResource(private val mappingService: BedAssignmentMapp
     sequence: Int,
   ): BedAssignmentMappingDto = mappingService.getMappingByNomisId(bookingId, sequence)
 
+  @PostMapping("/booking-ids")
+  @Operation(
+    summary = "Get mappings for a list of booking ids",
+    description = "Retrieves all bed assignment mappings for the given NOMIS booking ids. At least one booking id is required. Requires role NOMIS_MAPPING_API__SYNCHRONISATION__RW",
+    requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
+      content = [
+        Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = Long::class))),
+      ],
+    ),
+    responses = [
+      ApiResponse(responseCode = "200", description = "Mappings returned"),
+      ApiResponse(
+        responseCode = "400",
+        description = "No booking ids supplied",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "404",
+        description = "One or more of the bookings has no mappings",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+    ],
+  )
+  suspend fun getBedAssignmentMappingsByBookingIds(
+    @RequestBody
+    @Size(min = 1)
+    bookingIds: List<Long>,
+  ): List<BedAssignmentMappingDto> = mappingService.getMappingsByBookingIds(bookingIds)
+
   @GetMapping("/dps-bed-assignment-id/{dpsBedAssignmentId}")
   @Operation(
     summary = "get mapping given DPS id",
@@ -282,6 +312,7 @@ class BedAssignmentMappingResource(private val mappingService: BedAssignmentMapp
     @PathVariable
     dpsBedAssignmentId: String,
   ) = mappingService.deleteMapping(dpsBedAssignmentId)
+
 
   private suspend fun getExistingMappingSimilarTo(mapping: BedAssignmentMappingIdDto) = runCatching {
     mappingService.getMappingByNomisId(mapping.nomisBookingId, mapping.nomisSequence)
