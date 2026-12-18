@@ -2,6 +2,8 @@ package uk.gov.justice.digital.hmpps.nomismappingservice.bedassignment
 
 import com.microsoft.applicationinsights.TelemetryClient
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.domain.Pageable
@@ -105,6 +107,11 @@ class BedAssignmentMappingService(
     .findById(UUID.fromString(dpsBedAssignmentId))
     ?.let { BedAssignmentMappingDto(it) }
     ?: throw NotFoundException("Bed assignment with dpsBedAssignmentId=$dpsBedAssignmentId not found")
+
+  suspend fun getMappingsByBookingIds(bookingIds: List<Long>): List<BedAssignmentMappingDto> = repository
+    .findAllByNomisBookingIdInOrderByNomisBookingIdAscNomisSequenceAsc(bookingIds)
+    .map { BedAssignmentMappingDto(it) }
+    .toList()
 
   suspend fun getMappingForLatestMigrated(): BedAssignmentMappingDto = repository
     .findFirstByMappingTypeOrderByWhenCreatedDesc(BedAssignmentMappingType.MIGRATED)

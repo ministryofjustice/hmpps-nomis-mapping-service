@@ -5,12 +5,15 @@ import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.within
+import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.core.ParameterizedTypeReference
 import org.springframework.http.MediaType
@@ -60,8 +63,7 @@ class BedAssignmentMappingResourceIntTest : IntegrationTestBase() {
       .expectStatus().isCreated
   }
 
-  @AfterEach
-  internal fun deleteData() = runBlocking {
+  private fun deleteData() = runBlocking {
     repository.deleteAll()
   }
 
@@ -89,6 +91,9 @@ class BedAssignmentMappingResourceIntTest : IntegrationTestBase() {
         ),
       )
     }
+
+    @AfterEach
+    fun cleanUp() = deleteData()
 
     @Nested
     inner class Security {
@@ -320,6 +325,9 @@ class BedAssignmentMappingResourceIntTest : IntegrationTestBase() {
   @Nested
   @DisplayName("POST /mapping/bed-assignments/{offenderNo}/all")
   inner class CreateMappingsForPrisoner {
+    @AfterEach
+    fun cleanUp() = deleteData()
+
     private var existingMapping: BedAssignmentMapping = BedAssignmentMapping(
       dpsBedAssignmentId = generateUUID(1),
       nomisBookingId = 50001L,
@@ -531,6 +539,9 @@ class BedAssignmentMappingResourceIntTest : IntegrationTestBase() {
       existingMapping = repository.save(existingMapping)
     }
 
+    @AfterEach
+    fun cleanUp() = deleteData()
+
     @Nested
     inner class Security {
       @Test
@@ -662,10 +673,11 @@ class BedAssignmentMappingResourceIntTest : IntegrationTestBase() {
 
   @Nested
   @DisplayName("GET /mapping/bed-assignments/booking-id/{bookingId}/sequence/{sequence}")
+  @TestInstance(TestInstance.Lifecycle.PER_CLASS)
   inner class GetMappingByNomisId {
     lateinit var mapping: BedAssignmentMapping
 
-    @BeforeEach
+    @BeforeAll
     fun setUp() = runTest {
       mapping = repository.save(
         BedAssignmentMapping(
@@ -677,6 +689,9 @@ class BedAssignmentMappingResourceIntTest : IntegrationTestBase() {
         ),
       )
     }
+
+    @AfterAll
+    fun cleanUp() = deleteData()
 
     @Nested
     inner class Security {
@@ -739,12 +754,110 @@ class BedAssignmentMappingResourceIntTest : IntegrationTestBase() {
   }
 
   @Nested
+  @DisplayName("POST /mapping/bed-assignments/booking-ids")
+  @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+  inner class GetMappingsByBookingIds {
+    @BeforeAll
+    fun setUp() = runTest {
+      listOf(1L to 1, 1L to 2, 2L to 1, 3L to 1).forEachIndexed { i, (booking, sequence) ->
+        repository.save(
+          BedAssignmentMapping(
+            dpsBedAssignmentId = generateUUID(i.toLong()),
+            nomisBookingId = booking,
+            nomisSequence = sequence,
+            label = "2023-01-01T12:45:12",
+            mappingType = BedAssignmentMappingType.MIGRATED,
+          ),
+        )
+      }
+    }
+
+    @AfterAll
+    fun tearDown() = deleteData()
+
+    private fun postBookingIds(bookingIds: List<Long>, roles: List<String>? = listOf("ROLE_NOMIS_MAPPING_API__SYNCHRONISATION__RW")) = webTestClient.post()
+      .uri("/mapping/bed-assignments/booking-ids")
+      .apply { roles?.let { headers(setAuthorisation(roles = it)) } }
+      .contentType(MediaType.APPLICATION_JSON)
+      .bodyValue(bookingIds)
+      .exchange()
+
+    @Nested
+    inner class Security {
+      @Test
+      fun `access not authorised when no authority`() {
+        postBookingIds(listOf(1L), roles = null)
+          .expectStatus().isUnauthorized
+      }
+
+      @Test
+      fun `access forbidden when no role`() {
+        postBookingIds(listOf(1L), roles = listOf())
+          .expectStatus().isForbidden
+      }
+
+      @Test
+      fun `access forbidden with wrong role`() {
+        postBookingIds(listOf(1L), roles = listOf("ROLE_BANANAS"))
+          .expectStatus().isForbidden
+      }
+    }
+
+    @Nested
+    inner class Validation {
+      @Test
+      fun `will return 400 when body is not a list of booking ids`() {
+        webTestClient.post()
+          .uri("/mapping/bed-assignments/booking-ids")
+          .headers(setAuthorisation(roles = listOf("ROLE_NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+          .contentType(MediaType.APPLICATION_JSON)
+          .bodyValue("""["abc"]""")
+          .exchange()
+          .expectStatus().isBadRequest
+      }
+
+      @Test
+      fun `will return 400 when no booking ids supplied`() {
+        postBookingIds(listOf())
+          .expectStatus().isBadRequest
+      }
+    }
+
+    @Nested
+    inner class HappyPath {
+      @Test
+      fun `will ignore bookings with no mappings`() {
+        postBookingIds(listOf(2L, 999L))
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.length()").isEqualTo(1)
+          .jsonPath("$[0].nomisBookingId").isEqualTo(2)
+      }
+
+      @Test
+      fun `will return all mappings for the given bookings`() {
+        postBookingIds(listOf(1L, 3L))
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.length()").isEqualTo(3)
+          .jsonPath("$[0].nomisBookingId").isEqualTo(1)
+          .jsonPath("$[0].nomisSequence").isEqualTo(1)
+          .jsonPath("$[1].nomisBookingId").isEqualTo(1)
+          .jsonPath("$[1].nomisSequence").isEqualTo(2)
+          .jsonPath("$[2].nomisBookingId").isEqualTo(3)
+          .jsonPath("$[2].nomisSequence").isEqualTo(1)
+      }
+    }
+  }
+
+  @Nested
   @DisplayName("GET /mapping/bed-assignments/dps-bed-assignment-id/{dpsBedAssignmentId}")
+  @TestInstance(TestInstance.Lifecycle.PER_CLASS)
   inner class GetMappingsByDpsId {
     lateinit var mapping1: BedAssignmentMapping
     lateinit var mapping2: BedAssignmentMapping
 
-    @BeforeEach
+    @BeforeAll
     fun setUp() {
       runTest {
         mapping1 = repository.save(
@@ -767,6 +880,9 @@ class BedAssignmentMappingResourceIntTest : IntegrationTestBase() {
         )
       }
     }
+
+    @AfterAll
+    fun cleanUp() = deleteData()
 
     @Nested
     inner class Security {
@@ -831,6 +947,8 @@ class BedAssignmentMappingResourceIntTest : IntegrationTestBase() {
   @DisplayName("GET /mapping/bed-assignments/migration-id/{migrationId}/count-by-prisoner")
   @Nested
   inner class GetMappingCountByMigrationIdTest {
+    @AfterEach
+    fun cleanUp() = deleteData()
 
     @Test
     fun `access forbidden when no authority`() {
@@ -932,6 +1050,8 @@ class BedAssignmentMappingResourceIntTest : IntegrationTestBase() {
   @DisplayName("GET /mapping/bed-assignments/migrated/latest")
   @Nested
   inner class GeMappingMigratedLatestTest {
+    @AfterEach
+    fun cleanUp() = deleteData()
 
     @Test
     fun `access forbidden when no authority`() {
@@ -1090,6 +1210,9 @@ class BedAssignmentMappingResourceIntTest : IntegrationTestBase() {
       )
     }
 
+    @AfterEach
+    fun cleanUp() = deleteData()
+
     @Nested
     inner class Security {
       @Test
@@ -1170,6 +1293,9 @@ class BedAssignmentMappingResourceIntTest : IntegrationTestBase() {
         ),
       )
     }
+
+    @AfterEach
+    fun cleanUp() = deleteData()
 
     @Nested
     inner class Security {
