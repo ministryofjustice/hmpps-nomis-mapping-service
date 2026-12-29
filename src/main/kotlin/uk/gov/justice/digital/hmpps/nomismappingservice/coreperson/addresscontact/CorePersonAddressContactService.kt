@@ -51,7 +51,7 @@ class CorePersonAddressContactService(
     // In the event of a merge, it's possible that we need to delete dangling identifiers.
     addresses.forEach {
       corePersonAddressMappingRepository.deleteByNomisId(it.nomisId)
-      corePersonAddressUsageMappingRepository.deleteById(it.cprId)
+      corePersonAddressMappingRepository.deleteById(it.cprId)
     }
     contacts.forEach {
       corePersonContactMappingRepository.deleteByNomisIdAndNomisContactType(it.nomisId, it.nomisContactType)

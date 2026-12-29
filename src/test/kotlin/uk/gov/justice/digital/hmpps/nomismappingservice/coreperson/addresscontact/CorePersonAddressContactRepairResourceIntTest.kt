@@ -269,6 +269,55 @@ class CorePersonAddressContactRepairResourceIntTest(
       }
 
       @Test
+      fun `will replace a dangling address mapping whose CPR id belongs to another prisoner`() = runTest {
+        val cprId = "a1c4d6e8-1111-4b2a-9c3d-000000000222"
+        corePersonAddressMappingRepository.save(
+          CorePersonAddressMapping(
+            cprId = cprId,
+            nomisId = 111L,
+            nomisPrisonNumber = "C3333CC",
+            mappingType = CorePersonMappingType.NOMIS_CREATED,
+          ),
+        )
+
+        webTestClient.post()
+          .uri("/mapping/core-person/address-contact/replace")
+          .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(
+            BodyInserters.fromValue(
+              CorePersonAddressContactMappingsDto(
+                personMapping = CorePersonMappingIdDto(
+                  cprId = "9a1313b1-5c03-4225-b6fd-dbc5ce992760",
+                  nomisPrisonNumber = "A1111AA",
+                ),
+                mappingType = CorePersonMappingType.NOMIS_CREATED,
+                addresses = listOf(
+                  CorePersonAddressMappingDto(
+                    cprId = cprId,
+                    nomisId = 222L,
+                    nomisPrisonNumber = "A1111AA",
+                    label = null,
+                    mappingType = CorePersonMappingType.NOMIS_CREATED,
+                    whenCreated = null,
+                  ),
+                ),
+                contacts = emptyList(),
+                addressUsages = emptyList(),
+              ),
+            ),
+          )
+          .exchange()
+          .expectStatus().isOk
+
+        with(corePersonAddressMappingRepository.findOneByCprId(cprId)!!) {
+          assertThat(nomisId).isEqualTo(222L)
+          assertThat(nomisPrisonNumber).isEqualTo("A1111AA")
+        }
+        assertThat(corePersonAddressMappingRepository.findOneByNomisId(111L)).isNull()
+      }
+
+      @Test
       fun `will remove the existing address, address usage, email and phone mappings when passed empty lists`() = runTest {
         // Check that the existing address, address usage, email and phone mappings are present before the replace
         assertAddressesForPrisonNumber(nomisPrisonNumber).isNotEmpty()
