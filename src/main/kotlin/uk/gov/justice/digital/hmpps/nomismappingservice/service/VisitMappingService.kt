@@ -41,7 +41,7 @@ class VisitMappingService(
   """.trimMargin()
 
   @Transactional
-  suspend fun createVisitMapping(createMappingRequest: VisitMappingDto) = with(createMappingRequest) {
+  suspend fun createVisitMapping(createMappingRequest: VisitMappingDto): Unit = with(createMappingRequest) {
     visitIdRepository.findById(nomisId)?.run {
       if (this@run.vsipId == this@with.vsipId) {
         log.debug("Visit mapping already exists for nomisId: $nomisId and vsipId: $vsipId so not creating. All OK")

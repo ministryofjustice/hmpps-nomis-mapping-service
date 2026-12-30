@@ -1,7 +1,7 @@
 plugins {
-  id("uk.gov.justice.hmpps.gradle-spring-boot") version "11.1.5"
-  kotlin("plugin.spring") version "2.4.21"
-  kotlin("plugin.jpa") version "2.4.21"
+  id("uk.gov.justice.hmpps.gradle-spring-boot") version "11.1.7"
+  kotlin("plugin.spring") version "2.5.0"
+  kotlin("plugin.jpa") version "2.5.0"
   idea
 }
 
@@ -22,10 +22,10 @@ dependencies {
 
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-reactor")
 
-  implementation("net.javacrumbs.shedlock:shedlock-spring:7.12.0")
+  implementation("net.javacrumbs.shedlock:shedlock-spring:7.13.0")
 
   runtimeOnly("org.flywaydb:flyway-database-postgresql")
-  runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.3.RELEASE")
+  runtimeOnly("org.postgresql:r2dbc-postgresql:1.1.4.RELEASE")
   // Pin scram for CVE-2026-53712 whilst waiting for postgresql to upgrade
   constraints {
     implementation("com.ongres.scram:scram-client:3.3")
@@ -39,7 +39,7 @@ dependencies {
   testImplementation("org.springframework.boot:spring-boot-starter-data-r2dbc-test")
   testImplementation("org.springframework.boot:spring-boot-starter-webflux-test")
 
-  testImplementation("org.awaitility:awaitility-kotlin:4.4.0")
+  testImplementation("org.awaitility:awaitility-kotlin:4.4.1")
   testImplementation("org.testcontainers:testcontainers-postgresql:2.0.5")
   testImplementation("io.projectreactor:reactor-test")
   testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test")

@@ -36,7 +36,7 @@ class SentencingMappingService(
   """.trimMargin()
 
   @Transactional
-  suspend fun createSentenceAdjustmentMapping(createMappingRequest: SentencingAdjustmentMappingDto) = with(createMappingRequest) {
+  suspend fun createSentenceAdjustmentMapping(createMappingRequest: SentencingAdjustmentMappingDto): Unit = with(createMappingRequest) {
     log.debug("creating sentence adjustment {}", createMappingRequest)
     sentenceAdjustmentRepository.findById(adjustmentId)?.run {
       if (this@run.nomisAdjustmentId == this@with.nomisAdjustmentId &&
