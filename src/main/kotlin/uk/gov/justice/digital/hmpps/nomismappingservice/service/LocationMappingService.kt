@@ -38,7 +38,7 @@ class LocationMappingService(
   """.trimMargin()
 
   @Transactional
-  suspend fun createMapping(createMappingRequest: LocationMappingDto) = with(createMappingRequest) {
+  suspend fun createMapping(createMappingRequest: LocationMappingDto): Unit = with(createMappingRequest) {
     log.debug("creating location {}", createMappingRequest)
     locationMappingRepository.findById(dpsLocationId)?.run {
       if (this@run.nomisLocationId == this@with.nomisLocationId) {

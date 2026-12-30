@@ -36,7 +36,7 @@ class IncentiveMappingService(
   """.trimMargin()
 
   @Transactional
-  suspend fun createIncentiveMapping(createMappingRequest: IncentiveMappingDto) = with(createMappingRequest) {
+  suspend fun createIncentiveMapping(createMappingRequest: IncentiveMappingDto): Unit = with(createMappingRequest) {
     log.debug("creating incentive $createMappingRequest")
     incentiveMappingRepository.findById(incentiveId)?.run {
       if (this@run.nomisBookingId == this@with.nomisBookingId &&

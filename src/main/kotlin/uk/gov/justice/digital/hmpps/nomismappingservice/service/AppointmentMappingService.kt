@@ -35,7 +35,7 @@ class AppointmentMappingService(
   """.trimMargin()
 
   @Transactional
-  suspend fun createMapping(createMappingRequest: AppointmentMappingDto) = with(createMappingRequest) {
+  suspend fun createMapping(createMappingRequest: AppointmentMappingDto): Unit = with(createMappingRequest) {
     log.debug("creating appointment {}", createMappingRequest)
     appointmentMappingRepository.findById(appointmentInstanceId)?.run {
       if (this@run.nomisEventId == this@with.nomisEventId) {

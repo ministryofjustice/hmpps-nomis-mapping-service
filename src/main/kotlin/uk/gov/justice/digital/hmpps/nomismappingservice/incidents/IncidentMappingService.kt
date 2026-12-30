@@ -32,7 +32,7 @@ class IncidentMappingService(
   """.trimMargin()
 
   @Transactional
-  suspend fun createIncidentMapping(createMappingRequest: IncidentMappingDto) = with(createMappingRequest) {
+  suspend fun createIncidentMapping(createMappingRequest: IncidentMappingDto): Unit = with(createMappingRequest) {
     log.debug("creating incident {}", createMappingRequest)
     incidentMappingRepository.findById(dpsIncidentId)?.run {
       if (this@run.nomisIncidentId == this@with.nomisIncidentId) {
