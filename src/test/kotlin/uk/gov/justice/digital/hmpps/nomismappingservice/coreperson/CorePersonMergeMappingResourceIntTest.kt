@@ -462,6 +462,54 @@ class CorePersonMergeMappingResourceIntTest(
       }
 
       @Test
+      fun `will merge a dangling address mapping whose CPR id belongs to another prisoner`() = runTest {
+        val cprId = "a1c4d6e8-1111-4b2a-9c3d-000000000222"
+        corePersonAddressMappingRepository.save(
+          CorePersonAddressMapping(
+            cprId = cprId,
+            nomisId = 111L,
+            nomisPrisonNumber = "C4444CC",
+            mappingType = CorePersonMappingType.NOMIS_CREATED,
+          ),
+        )
+
+        webTestClient.post()
+          .uri("/mapping/core-person/merge")
+          .headers(setAuthorisation(roles = listOf("NOMIS_MAPPING_API__SYNCHRONISATION__RW")))
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(
+            BodyInserters.fromValue(
+              CorePersonMergeMappingsDto(
+                toNomisPrisonNumber = "A1111AA",
+                fromNomisPrisonNumber = "B3333BB",
+                addresses = listOf(
+                  CorePersonAddressMappingDto(
+                    cprId = cprId,
+                    nomisId = 222L,
+                    nomisPrisonNumber = "A1111AA",
+                    label = null,
+                    mappingType = CorePersonMappingType.NOMIS_CREATED,
+                    whenCreated = null,
+                  ),
+                ),
+                contacts = emptyList(),
+                addressUsages = emptyList(),
+                aliases = emptyList(),
+                identifiers = emptyList(),
+              ),
+            ),
+          )
+          .exchange()
+          .expectStatus().isOk
+
+        with(corePersonAddressMappingRepository.findOneByCprId(cprId)!!) {
+          assertThat(nomisId).isEqualTo(222L)
+          assertThat(nomisPrisonNumber).isEqualTo("A1111AA")
+        }
+        assertThat(corePersonAddressMappingRepository.findOneByNomisId(111L)).isNull()
+      }
+
+      @Test
       fun `returns 200 when mappings replaced`() = runTest {
         webTestClient.post()
           .uri("/mapping/core-person/merge")
